@@ -140,6 +140,27 @@ def main(argv: list[str] | None = None) -> None:
     p_ccancel.add_argument("execution_id")
     sub.add_parser("cursor-usage")
 
+    # Windows Phase 4
+    sub.add_parser("windows-status")
+    sub.add_parser("apps")
+    sub.add_parser("windows")
+    sub.add_parser("active-window")
+    p_open = sub.add_parser("app-open")
+    p_open.add_argument("executable_id")
+    p_focus = sub.add_parser("window-focus")
+    p_focus.add_argument("window_id")
+    p_close = sub.add_parser("app-close")
+    p_close.add_argument("window_id")
+    p_insp = sub.add_parser("uia-inspect")
+    p_insp.add_argument("window_id")
+    p_find = sub.add_parser("uia-find")
+    p_find.add_argument("window_id")
+    p_find.add_argument("--auto-id", required=True)
+    p_find.add_argument("--control-type", default="Button")
+    sub.add_parser("volume")
+    p_vs = sub.add_parser("volume-set")
+    p_vs.add_argument("level", type=int)
+
     args = parser.parse_args(argv)
     client = DiagClient(args.base)
 
@@ -230,6 +251,63 @@ def main(argv: list[str] | None = None) -> None:
             print(json.dumps(client._post(f"/v1/ai/executions/{args.execution_id}/cancel"), indent=2))
         elif args.cmd == "cursor-usage":
             print(json.dumps(client._get("/v1/ai/usage"), indent=2))
+        elif args.cmd == "windows-status":
+            print(json.dumps(client._get("/v1/windows/status"), indent=2))
+        elif args.cmd == "apps":
+            print(json.dumps(client._get("/v1/windows/apps"), indent=2))
+        elif args.cmd == "windows":
+            print(json.dumps(client._get("/v1/windows/windows"), indent=2))
+        elif args.cmd == "active-window":
+            print(json.dumps(client._get("/v1/windows/active"), indent=2))
+        elif args.cmd == "app-open":
+            print(
+                json.dumps(
+                    client._post("/v1/windows/apps/open", {"executable_id": args.executable_id}),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "window-focus":
+            print(
+                json.dumps(
+                    client._post(f"/v1/windows/windows/{args.window_id}/focus", {}),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "app-close":
+            print(
+                json.dumps(
+                    client._post(
+                        "/v1/windows/apps/close-safe",
+                        {"kind": "window_id", "window_id": args.window_id},
+                    ),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "uia-inspect":
+            print(json.dumps(client._get(f"/v1/windows/windows/{args.window_id}/uia"), indent=2))
+        elif args.cmd == "uia-find":
+            print(
+                json.dumps(
+                    client.request_send(
+                        "ui.find",
+                        "L0",
+                        json.dumps(
+                            {
+                                "window_id": args.window_id,
+                                "selector": {
+                                    "automation_id": args.auto_id,
+                                    "control_type": args.control_type,
+                                },
+                            }
+                        ),
+                    ),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "volume":
+            print(json.dumps(client._get("/v1/windows/volume"), indent=2))
+        elif args.cmd == "volume-set":
+            print(json.dumps(client._post("/v1/windows/volume", {"level": args.level}), indent=2))
     except httpx.HTTPError as exc:
         print(json.dumps({"error": "http_error", "message": str(exc)}), file=sys.stderr)
         raise SystemExit(1) from exc

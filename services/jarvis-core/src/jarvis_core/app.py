@@ -50,6 +50,8 @@ class AppContext:
     logger: object = None
     audio_services: dict[str, Any] = field(default_factory=dict)
     ai: Any | None = None
+    windows: Any | None = None
+    risk_resolver: Any | None = None
 
     @classmethod
     def create(cls, root: Path | None = None, config: JarvisRuntimeConfig | None = None) -> AppContext:
@@ -68,7 +70,6 @@ class AppContext:
         db.migrate()
         bus = InMemoryEventBus()
         policy = PolicyEngine(ttl=config.confirmation_ttl)
-        registry = build_diagnostic_registry(config)
         audit = AuditSink(db, redact)
 
         async def _persist_event(event: EventEnvelope) -> None:
@@ -79,6 +80,11 @@ class AppContext:
         bus.subscribe(None, _persist_event)
 
         audio_services = cls._build_audio_services(root)
+        windows_service, risk_resolver, windows_registry = cls._build_windows(root, bus)
+
+        from jarvis_core.windows_control.tools import merge_registries
+
+        registry = merge_registries(build_diagnostic_registry(config), windows_registry)
 
         ctx = cls(
             root=root,
@@ -90,9 +96,34 @@ class AppContext:
             config=config,
             logger=logger,
             audio_services=audio_services,
+            windows=windows_service,
+            risk_resolver=risk_resolver,
         )
         ctx.ai = ctx._build_ai()
         return ctx
+
+    @staticmethod
+    def _build_windows(root: Path, bus: InMemoryEventBus) -> tuple[Any, Any, Any]:
+        import os
+
+        from jarvis_core.windows_control.risk import WindowsRiskResolver
+        from jarvis_core.windows_control.service import WindowsControlService
+        from jarvis_core.windows_control.tools import build_windows_registry
+        from jarvis_windows import build_windows_stack
+
+        mode = os.environ.get("JARVIS_WINDOWS_MODE", "").lower()
+        if not mode:
+            mode = "fake" if os.environ.get("PYTEST_CURRENT_TEST") else "real"
+        if mode not in {"fake", "real"}:
+            mode = "fake"
+        registry, manifests, backend = build_windows_stack(root, mode=mode)
+        service = WindowsControlService(backend=backend, registry=registry, manifests=manifests, bus=bus)
+        resolver = WindowsRiskResolver(
+            manifests=manifests,
+            window_exe_lookup=service.lookup_executable_for_window,
+        )
+        tools = build_windows_registry(service)
+        return service, resolver, tools
 
     def _build_ai(self) -> Any:
         from jarvis_core.ai.adapter_client import CursorAdapterClient
@@ -177,6 +208,7 @@ class AppContext:
             bus=self.bus,
             state_machine=sm,
             audit_sink=self.audit,
+            risk_resolver=self.risk_resolver,
         )
         audio = AudioPipeline(
             session_id=session_id,

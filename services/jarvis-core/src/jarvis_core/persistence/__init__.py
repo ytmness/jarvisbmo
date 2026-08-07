@@ -328,6 +328,36 @@ class Database:
             ).fetchone()
         return dict(row) if row else {"runs": 0, "input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
 
+    def record_action_receipt(self, receipt: dict[str, Any]) -> None:
+        self._conn.execute(
+            """
+            INSERT OR REPLACE INTO action_receipts(
+              action_id, tool_id, target_type, target_identity, executable_id, window_internal_id,
+              requested_at, authorized_at, executed_at, verification_status, duration_ms,
+              policy_decision_rule, confirmation_id, result_code, reversible, undo_action_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                receipt["action_id"],
+                receipt["tool_id"],
+                receipt["target_type"],
+                receipt["target_identity"],
+                receipt.get("executable_id"),
+                receipt.get("window_internal_id"),
+                receipt.get("requested_at"),
+                receipt.get("authorized_at"),
+                receipt.get("executed_at"),
+                receipt.get("verification_status"),
+                int(receipt.get("duration_ms") or 0),
+                receipt.get("policy_decision_rule"),
+                receipt.get("confirmation_id"),
+                receipt.get("result_code") or "ok",
+                1 if receipt.get("reversible") else 0,
+                receipt.get("undo_action_id"),
+            ),
+        )
+        self._conn.commit()
+
 
 class AuditSink:
     def __init__(self, db: Database, redact) -> None:

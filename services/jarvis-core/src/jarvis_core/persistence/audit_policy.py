@@ -56,6 +56,24 @@ AUDIT_EVENT_ALLOWLIST = frozenset(
         "ai.provider.unavailable",
         "ai.model.changed",
         "ai.thinking.signal",
+        "windows.app.discovered",
+        "windows.app.open.requested",
+        "windows.app.open.completed",
+        "windows.app.close.requested",
+        "windows.app.close.completed",
+        "windows.window.discovered",
+        "windows.window.focus.requested",
+        "windows.window.focus.completed",
+        "windows.uia.inspect.started",
+        "windows.uia.inspect.completed",
+        "windows.uia.target.resolved",
+        "windows.uia.target.ambiguous",
+        "windows.uia.target.changed",
+        "windows.uia.action.requested",
+        "windows.uia.action.completed",
+        "windows.action.verification.completed",
+        "windows.action.denied",
+        "audio.volume.changed",
     }
 )
 
@@ -81,6 +99,13 @@ DROP_KEYS = frozenset(
         "credential",
         "secret",
         "password",
+        "title",
+        "value",
+        "name",
+        "tree",
+        "element_value",
+        "clipboard",
+        "nodes",
     }
 )
 

@@ -324,6 +324,116 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
     async def ai_usage(session_id: str = Depends(require_session)) -> dict[str, Any]:
         return {"usage": ctx.db.provider_usage_summary(session_id)}
 
+    # --- Windows Phase 4 (wrappers → ToolBroker; never bypass policy) ---
+    @app.get("/v1/windows/status")
+    async def windows_status(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.windows is None:
+            return {"available": False}
+        return await ctx.windows.status()
+
+    @app.get("/v1/windows/apps")
+    async def windows_apps(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        assert ctx.windows is not None
+        return await ctx.windows.list_apps()
+
+    @app.get("/v1/windows/windows")
+    async def windows_list(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        result = await ctx.submit_tool(
+            session_id, tool_id="window.list", arguments={}, expected_risk=RiskLevel.L0
+        )
+        return result.model_dump(mode="json")
+
+    @app.get("/v1/windows/active")
+    async def windows_active(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        result = await ctx.submit_tool(
+            session_id, tool_id="window.active", arguments={}, expected_risk=RiskLevel.L0
+        )
+        return result.model_dump(mode="json")
+
+    class OpenAppBody(BaseModel):
+        executable_id: str
+        args: list[str] = Field(default_factory=list)
+
+    @app.post("/v1/windows/apps/open")
+    async def windows_open(body: OpenAppBody, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="app.open",
+            arguments={"executable_id": body.executable_id, "args": body.args},
+            expected_risk=RiskLevel.L1,
+        )
+        return result.model_dump(mode="json")
+
+    class FocusBody(BaseModel):
+        expected_title: str | None = None
+
+    @app.post("/v1/windows/windows/{window_id}/focus")
+    async def windows_focus(
+        window_id: str, body: FocusBody, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        args: dict[str, Any] = {"window_id": window_id}
+        if body.expected_title:
+            args["expected_title"] = body.expected_title
+        result = await ctx.submit_tool(
+            session_id, tool_id="window.focus", arguments=args, expected_risk=RiskLevel.L1
+        )
+        return result.model_dump(mode="json")
+
+    class CloseBody(BaseModel):
+        kind: str = "window_id"
+        window_id: str | None = None
+        executable_id: str | None = None
+
+    @app.post("/v1/windows/apps/close-safe")
+    async def windows_close(body: CloseBody, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        target: dict[str, Any] = {"kind": body.kind}
+        if body.window_id:
+            target["window_id"] = body.window_id
+        if body.executable_id:
+            target["executable_id"] = body.executable_id
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="app.close_safe",
+            arguments={"target": target},
+            expected_risk=RiskLevel.L2,
+        )
+        return result.model_dump(mode="json")
+
+    @app.get("/v1/windows/volume")
+    async def windows_volume_get(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        result = await ctx.submit_tool(
+            session_id, tool_id="audio.volume.get", arguments={}, expected_risk=RiskLevel.L0
+        )
+        return result.model_dump(mode="json")
+
+    class VolumeSetBody(BaseModel):
+        level: int = Field(ge=0, le=100)
+        muted: bool | None = None
+
+    @app.post("/v1/windows/volume")
+    async def windows_volume_set(
+        body: VolumeSetBody, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        args: dict[str, Any] = {"level": body.level}
+        if body.muted is not None:
+            args["muted"] = body.muted
+        result = await ctx.submit_tool(
+            session_id, tool_id="audio.volume.set", arguments=args, expected_risk=RiskLevel.L1
+        )
+        return result.model_dump(mode="json")
+
+    @app.get("/v1/windows/windows/{window_id}/uia")
+    async def windows_uia(
+        window_id: str, session_id: str = Depends(require_session), max_depth: int = 4
+    ) -> dict[str, Any]:
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="ui.inspect",
+            arguments={"window_id": window_id, "max_depth": max_depth},
+            expected_risk=RiskLevel.L0,
+        )
+        return result.model_dump(mode="json")
+
     @app.websocket("/v1/sessions/{session_id}/events")
     async def session_events(websocket: WebSocket, session_id: str) -> None:
         token = websocket.query_params.get("token")

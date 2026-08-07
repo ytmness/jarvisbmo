@@ -377,9 +377,21 @@ class AiOrchestrator:
 
         # Risk hint from registry if possible; default L0 for diagnostics, unknown tools denied by policy.
         risk = RiskLevel.L0
-        if tool_id == "audio.stop":
+        if tool_id in {
+            "audio.stop",
+            "window.focus",
+            "app.open",
+            "audio.volume.set",
+        }:
             risk = RiskLevel.L1
-        if tool_id.startswith("diagnostics.require"):
+        if tool_id in {
+            "app.close_safe",
+            "diagnostics.require_confirmation",
+            "ui.invoke",
+            "ui.set_value",
+            "ui.select",
+            "ui.toggle",
+        } or tool_id.startswith("diagnostics.require"):
             risk = RiskLevel.L2
 
         await state_machine.transition(AssistantState.EXECUTING, reason="tool_proposal")
