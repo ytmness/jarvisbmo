@@ -52,6 +52,8 @@ class AppContext:
     ai: Any | None = None
     windows: Any | None = None
     risk_resolver: Any | None = None
+    memory: Any | None = None
+    action_registry: Any | None = None
 
     @classmethod
     def create(cls, root: Path | None = None, config: JarvisRuntimeConfig | None = None) -> AppContext:
@@ -81,10 +83,15 @@ class AppContext:
 
         audio_services = cls._build_audio_services(root)
         windows_service, risk_resolver, windows_registry = cls._build_windows(root, bus)
+        memory_service, action_registry, memory_registry = cls._build_memory(root, bus)
 
         from jarvis_core.windows_control.tools import merge_registries
 
-        registry = merge_registries(build_diagnostic_registry(config), windows_registry)
+        registry = merge_registries(
+            build_diagnostic_registry(config),
+            windows_registry,
+            memory_registry,
+        )
 
         ctx = cls(
             root=root,
@@ -98,9 +105,37 @@ class AppContext:
             audio_services=audio_services,
             windows=windows_service,
             risk_resolver=risk_resolver,
+            memory=memory_service,
+            action_registry=action_registry,
         )
         ctx.ai = ctx._build_ai()
         return ctx
+
+    @staticmethod
+    def _build_memory(root: Path, bus: InMemoryEventBus) -> tuple[Any, Any, Any]:
+        from jarvis_core.memory.actions import ActionRegistry
+        from jarvis_core.memory.index import MemoryIndex
+        from jarvis_core.memory.service import MemoryService
+        from jarvis_core.memory.tools import build_memory_registry
+        from jarvis_obsidian.fakes import FakeMemoryBackend
+        from jarvis_obsidian.vault import VaultLocator
+
+        mode = os.environ.get("JARVIS_MEMORY_MODE", "").lower()
+        if not mode:
+            mode = "fake" if os.environ.get("PYTEST_CURRENT_TEST") else "markdown"
+        undo_dir = root / "data" / "runtime" / "memory" / "undo"
+        index = MemoryIndex(root / "data" / "runtime" / "memory" / "index.sqlite3")
+        actions = ActionRegistry()
+        if mode == "fake":
+            backend = FakeMemoryBackend()
+        else:
+            from jarvis_obsidian.backend import ObsidianMarkdownBackend
+
+            locator = VaultLocator.from_env()
+            backend = ObsidianMarkdownBackend(locator, undo_dir=undo_dir)
+        service = MemoryService(backend=backend, index=index, bus=bus, action_registry=actions)
+        tools = build_memory_registry(service, actions)
+        return service, actions, tools
 
     @staticmethod
     def _build_windows(root: Path, bus: InMemoryEventBus) -> tuple[Any, Any, Any]:

@@ -161,6 +161,29 @@ def main(argv: list[str] | None = None) -> None:
     p_vs = sub.add_parser("volume-set")
     p_vs.add_argument("level", type=int)
 
+    # Memory Phase 5
+    sub.add_parser("memory-status")
+    sub.add_parser("memory-init")
+    p_ms = sub.add_parser("memory-search")
+    p_ms.add_argument("query")
+    p_mr = sub.add_parser("memory-read")
+    p_mr.add_argument("note_id")
+    p_mo = sub.add_parser("memory-open")
+    p_mo.add_argument("note_id")
+    p_mp = sub.add_parser("memory-propose")
+    p_mp.add_argument("summary")
+    p_mp.add_argument("--title", default="")
+    p_mp.add_argument("--type", default="decision")
+    p_mc = sub.add_parser("memory-confirm")
+    p_mc.add_argument("proposal_id")
+    p_mrej = sub.add_parser("memory-reject")
+    p_mrej.add_argument("proposal_id")
+    p_mu = sub.add_parser("memory-undo")
+    p_mu.add_argument("action_id")
+    sub.add_parser("memory-index-status")
+    sub.add_parser("memory-index-rebuild")
+    sub.add_parser("obsidian-status")
+
     args = parser.parse_args(argv)
     client = DiagClient(args.base)
 
@@ -308,6 +331,43 @@ def main(argv: list[str] | None = None) -> None:
             print(json.dumps(client._get("/v1/windows/volume"), indent=2))
         elif args.cmd == "volume-set":
             print(json.dumps(client._post("/v1/windows/volume", {"level": args.level}), indent=2))
+        elif args.cmd == "memory-status":
+            print(json.dumps(client._get("/v1/memory/status"), indent=2))
+        elif args.cmd == "memory-init":
+            print(json.dumps(client._post("/v1/memory/init", {}), indent=2))
+        elif args.cmd == "memory-search":
+            print(json.dumps(client._post("/v1/memory/search", {"query": args.query}), indent=2))
+        elif args.cmd == "memory-read":
+            print(json.dumps(client._get(f"/v1/memory/notes/{args.note_id}"), indent=2))
+        elif args.cmd == "memory-open":
+            print(json.dumps(client._post(f"/v1/memory/notes/{args.note_id}/open", {}), indent=2))
+        elif args.cmd == "memory-propose":
+            print(
+                json.dumps(
+                    client._post(
+                        "/v1/memory/proposals",
+                        {
+                            "operation": "create_note",
+                            "summary_seed": args.summary,
+                            "title": args.title or args.summary[:80],
+                            "note_type": args.type,
+                        },
+                    ),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "memory-confirm":
+            print(json.dumps(client._post(f"/v1/memory/proposals/{args.proposal_id}/confirm", {}), indent=2))
+        elif args.cmd == "memory-reject":
+            print(json.dumps(client._post(f"/v1/memory/proposals/{args.proposal_id}/reject", {}), indent=2))
+        elif args.cmd == "memory-undo":
+            print(json.dumps(client._post(f"/v1/memory/actions/{args.action_id}/undo", {}), indent=2))
+        elif args.cmd == "memory-index-status":
+            print(json.dumps(client._get("/v1/memory/index/status"), indent=2))
+        elif args.cmd == "memory-index-rebuild":
+            print(json.dumps(client._post("/v1/memory/index/rebuild", {}), indent=2))
+        elif args.cmd == "obsidian-status":
+            print(json.dumps(client._get("/v1/obsidian/status"), indent=2))
     except httpx.HTTPError as exc:
         print(json.dumps({"error": "http_error", "message": str(exc)}), file=sys.stderr)
         raise SystemExit(1) from exc

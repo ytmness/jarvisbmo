@@ -72,6 +72,7 @@ class AiOrchestrator:
         prompt: str,
         profile_id: str = "general-assistant",
         model_override: ModelSelection | None = None,
+        context_pack: Any | None = None,
     ) -> dict[str, Any]:
         profile = get_profile(profile_id)
         execution_id = new_id("exe")
@@ -124,7 +125,7 @@ class AiOrchestrator:
             {
                 "type": "run.send",
                 "execution_id": execution_id,
-                "prompt": prompt,
+                "prompt": self._compose_prompt(prompt, context_pack),
                 "timeout_ms": profile.timeout_policy.run_timeout_ms,
                 "first_token_timeout_ms": profile.timeout_policy.first_token_timeout_ms,
             }
@@ -286,6 +287,18 @@ class AiOrchestrator:
             "model": record.model_effective or record.model_requested,
             "provider_run_id": record.provider_run_id,
         }
+
+    def _compose_prompt(self, prompt: str, context_pack: Any | None) -> str:
+        if context_pack is None:
+            return prompt
+        from jarvis_core.memory.context import MemoryContextBuilder
+        from jarvis_memory_contracts.models import ContextPack
+
+        pack = context_pack if isinstance(context_pack, ContextPack) else ContextPack.model_validate(context_pack)
+        if not pack.snippets:
+            return prompt
+        block = MemoryContextBuilder.format_untrusted_block(pack)
+        return f"{prompt}\n\n{block}"
 
     async def cancel(self, execution_id: str) -> dict[str, Any]:
         await self.adapter.send({"type": "run.cancel", "execution_id": execution_id})

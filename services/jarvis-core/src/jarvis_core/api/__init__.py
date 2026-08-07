@@ -434,6 +434,98 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
         )
         return result.model_dump(mode="json")
 
+    # --- Memory Phase 5 (wrappers → ToolBroker) ---
+    @app.get("/v1/memory/status")
+    async def memory_status(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.memory is None:
+            return {"available": False}
+        return await ctx.memory.status()
+
+    @app.post("/v1/memory/search")
+    async def memory_search(body: dict[str, Any], session_id: str = Depends(require_session)) -> dict[str, Any]:
+        result = await ctx.submit_tool(
+            session_id, tool_id="obsidian.search", arguments=body, expected_risk=RiskLevel.L0
+        )
+        return result.model_dump(mode="json")
+
+    @app.get("/v1/memory/notes/{note_id}")
+    async def memory_read(note_id: str, session_id: str = Depends(require_session), include_body: bool = False) -> dict[str, Any]:
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="obsidian.note.read",
+            arguments={"note_id": note_id, "include_body": include_body},
+            expected_risk=RiskLevel.L0,
+        )
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/memory/proposals")
+    async def memory_propose(body: dict[str, Any], session_id: str = Depends(require_session)) -> dict[str, Any]:
+        result = await ctx.submit_tool(
+            session_id, tool_id="obsidian.note.propose", arguments=body, expected_risk=RiskLevel.L0
+        )
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/memory/proposals/{proposal_id}/confirm")
+    async def memory_confirm(proposal_id: str, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="obsidian.note.upsert",
+            arguments={"proposal_id": proposal_id},
+            expected_risk=RiskLevel.L2,
+        )
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/memory/proposals/{proposal_id}/reject")
+    async def memory_reject(proposal_id: str, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.memory and proposal_id in ctx.memory.proposals:
+            ctx.memory.proposals.pop(proposal_id, None)
+            return {"rejected": True, "proposal_id": proposal_id}
+        return {"rejected": False, "proposal_id": proposal_id}
+
+    @app.post("/v1/memory/actions/{action_id}/undo")
+    async def memory_undo(action_id: str, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="action.undo",
+            arguments={"action_id": action_id},
+            expected_risk=RiskLevel.L2,
+        )
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/memory/index/rebuild")
+    async def memory_index_rebuild(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        assert ctx.memory is not None
+        return await ctx.memory.rebuild_index()
+
+    @app.get("/v1/memory/index/status")
+    async def memory_index_status(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        assert ctx.memory is not None
+        st = await ctx.memory.status()
+        return st.get("index") or {}
+
+    @app.post("/v1/memory/notes/{note_id}/open")
+    async def memory_open(note_id: str, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="obsidian.note.open",
+            arguments={"note_id": note_id},
+            expected_risk=RiskLevel.L1,
+        )
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/memory/init")
+    async def memory_init(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        assert ctx.memory is not None
+        return await ctx.memory.init_vault()
+
+    @app.get("/v1/obsidian/status")
+    async def obsidian_status(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        from jarvis_obsidian.ux.status import detect_obsidian_status
+        from jarvis_obsidian.vault import VaultLocator
+
+        loc = VaultLocator.from_env()
+        return detect_obsidian_status(loc.root)
+
     @app.websocket("/v1/sessions/{session_id}/events")
     async def session_events(websocket: WebSocket, session_id: str) -> None:
         token = websocket.query_params.get("token")
