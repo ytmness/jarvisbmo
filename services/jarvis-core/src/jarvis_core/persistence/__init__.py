@@ -238,6 +238,96 @@ class Database:
         self._conn.commit()
         return error_id
 
+    def record_provider_execution(self, row: dict[str, Any]) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO provider_executions(
+              execution_id, session_id, profile_id, status, model_requested, model_effective,
+              provider_agent_id, provider_run_id, provider_request_id, prompt_chars, response_chars, error_code
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                row["execution_id"],
+                row["session_id"],
+                row["profile_id"],
+                row["status"],
+                row.get("model_requested"),
+                row.get("model_effective"),
+                row.get("provider_agent_id"),
+                row.get("provider_run_id"),
+                row.get("provider_request_id"),
+                int(row.get("prompt_chars") or 0),
+                int(row.get("response_chars") or 0),
+                row.get("error_code"),
+            ),
+        )
+        self._conn.commit()
+
+    def record_tool_proposal(self, row: dict[str, Any]) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO provider_tool_proposals(
+              proposal_id, execution_id, session_id, tool_id, argument_hash, action_id, status
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                row["proposal_id"],
+                row["execution_id"],
+                row["session_id"],
+                row["tool_id"],
+                row["argument_hash"],
+                row.get("action_id"),
+                row["status"],
+            ),
+        )
+        self._conn.commit()
+
+    def record_provider_usage(self, session_id: str, execution_id: str, usage: dict[str, Any]) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO provider_usage(
+              session_id, execution_id, input_tokens, output_tokens, cache_read_tokens,
+              cache_write_tokens, total_tokens, cost, model_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session_id,
+                execution_id,
+                int(usage.get("input_tokens") or 0),
+                int(usage.get("output_tokens") or 0),
+                int(usage.get("cache_read_tokens") or 0),
+                int(usage.get("cache_write_tokens") or 0),
+                int(usage.get("total_tokens") or 0),
+                str(usage.get("cost") or "unknown"),
+                usage.get("model_id"),
+            ),
+        )
+        self._conn.commit()
+
+    def provider_usage_summary(self, session_id: str | None = None) -> dict[str, Any]:
+        if session_id:
+            row = self._conn.execute(
+                """
+                SELECT COUNT(*) AS runs,
+                       COALESCE(SUM(input_tokens),0) AS input_tokens,
+                       COALESCE(SUM(output_tokens),0) AS output_tokens,
+                       COALESCE(SUM(total_tokens),0) AS total_tokens
+                FROM provider_usage WHERE session_id = ?
+                """,
+                (session_id,),
+            ).fetchone()
+        else:
+            row = self._conn.execute(
+                """
+                SELECT COUNT(*) AS runs,
+                       COALESCE(SUM(input_tokens),0) AS input_tokens,
+                       COALESCE(SUM(output_tokens),0) AS output_tokens,
+                       COALESCE(SUM(total_tokens),0) AS total_tokens
+                FROM provider_usage
+                """
+            ).fetchone()
+        return dict(row) if row else {"runs": 0, "input_tokens": 0, "output_tokens": 0, "total_tokens": 0}
+
 
 class AuditSink:
     def __init__(self, db: Database, redact) -> None:

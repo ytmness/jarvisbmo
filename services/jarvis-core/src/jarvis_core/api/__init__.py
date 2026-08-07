@@ -6,7 +6,7 @@ from typing import Any
 from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, Field
 
-from jarvis_contracts.enums import RiskLevel
+from jarvis_contracts.enums import AssistantState, RiskLevel
 from jarvis_contracts.models import EventEnvelope
 from jarvis_core.app import AppContext
 
@@ -35,6 +35,11 @@ class ConfirmRequest(BaseModel):
     tool_id: str
     expected_risk: RiskLevel
     confirmation_id: str
+
+
+class AiRequestBody(BaseModel):
+    prompt: str = Field(min_length=1, max_length=8000)
+    profile_id: str = "general-assistant"
 
 
 def create_app(ctx: AppContext | None = None) -> FastAPI:
@@ -254,6 +259,70 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
             )
         )
         return result
+
+    # --- AI Phase 3 ---
+    @app.get("/v1/ai/status")
+    async def ai_status(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.ai is None:
+            return {"available": False, "mode": "none"}
+        await ctx.ai.adapter.start()
+        return await ctx.ai.status()
+
+    @app.get("/v1/ai/models")
+    async def ai_models(session_id: str = Depends(require_session), refresh: bool = False) -> dict[str, Any]:
+        if ctx.ai is None:
+            return {"models": [], "router_available": False}
+        await ctx.ai.adapter.start()
+        return await ctx.ai.refresh_models(force=refresh)
+
+    @app.get("/v1/ai/profiles")
+    async def ai_profiles(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        from jarvis_core.ai.profiles import all_profiles
+
+        return {"profiles": [p.model_dump(mode="json") for p in all_profiles().values()]}
+
+    @app.post("/v1/ai/requests")
+    async def ai_requests(payload: AiRequestBody, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.ai is None:
+            raise HTTPException(status_code=503, detail="ai unavailable")
+        runtime = ctx.get_session(session_id)
+        assert runtime
+        await ctx.ai.adapter.start()
+        result = await ctx.ai.ask(
+            session_id=session_id,
+            state_machine=runtime.state_machine,
+            prompt=payload.prompt,
+            profile_id=payload.profile_id,
+        )
+        # Optional TTS for non-voice clients
+        if result.get("speak_text"):
+            from jarvis_audio_contracts.models import SpeechRequest
+            from jarvis_contracts.ids import new_id as _nid
+
+            if runtime.state_machine.state == AssistantState.THINKING:
+                await runtime.state_machine.transition(AssistantState.SPEAKING, reason="ai_api_tts")
+            await ctx.audio_services["speech"].speak(
+                SpeechRequest(
+                    text=result["speak_text"],
+                    session_id=session_id,
+                    request_id=_nid("req"),
+                )
+            )
+            if runtime.state_machine.state == AssistantState.SPEAKING:
+                await runtime.state_machine.transition(AssistantState.IDLE, reason="ai_api_done")
+        elif runtime.state_machine.state == AssistantState.THINKING:
+            await runtime.state_machine.transition(AssistantState.IDLE, reason="ai_api_no_tts")
+        return result
+
+    @app.post("/v1/ai/executions/{execution_id}/cancel")
+    async def ai_cancel(execution_id: str, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.ai is None:
+            raise HTTPException(status_code=503, detail="ai unavailable")
+        return await ctx.ai.cancel(execution_id)
+
+    @app.get("/v1/ai/usage")
+    async def ai_usage(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        return {"usage": ctx.db.provider_usage_summary(session_id)}
 
     @app.websocket("/v1/sessions/{session_id}/events")
     async def session_events(websocket: WebSocket, session_id: str) -> None:

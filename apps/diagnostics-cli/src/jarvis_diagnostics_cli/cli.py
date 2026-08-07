@@ -127,6 +127,19 @@ def main(argv: list[str] | None = None) -> None:
     p_demo = sub.add_parser("voice-demo")
     p_demo.add_argument("--text", default="Hola, soy Jarvis. Sistemas locales listos.")
 
+    # Cursor / AI
+    sub.add_parser("cursor-status")
+    sub.add_parser("cursor-auth-check")
+    sub.add_parser("cursor-models")
+    sub.add_parser("cursor-models-refresh")
+    sub.add_parser("cursor-profiles")
+    p_ask = sub.add_parser("cursor-ask")
+    p_ask.add_argument("prompt")
+    p_ask.add_argument("--profile", default="general-assistant")
+    p_ccancel = sub.add_parser("cursor-cancel")
+    p_ccancel.add_argument("execution_id")
+    sub.add_parser("cursor-usage")
+
     args = parser.parse_args(argv)
     client = DiagClient(args.base)
 
@@ -191,6 +204,32 @@ def main(argv: list[str] | None = None) -> None:
                     indent=2,
                 )
             )
+        elif args.cmd == "cursor-status":
+            print(json.dumps(client._get("/v1/ai/status"), indent=2))
+        elif args.cmd == "cursor-auth-check":
+            st = client._get("/v1/ai/status")
+            print(json.dumps({"auth": st.get("auth"), "available": st.get("available"), "mode": st.get("mode")}, indent=2))
+        elif args.cmd == "cursor-models":
+            print(json.dumps(client._get("/v1/ai/models"), indent=2))
+        elif args.cmd == "cursor-models-refresh":
+            print(json.dumps(client._get("/v1/ai/models", params={"refresh": "true"}), indent=2))
+        elif args.cmd == "cursor-profiles":
+            print(json.dumps(client._get("/v1/ai/profiles"), indent=2))
+        elif args.cmd == "cursor-ask":
+            print(
+                json.dumps(
+                    client._post(
+                        "/v1/ai/requests",
+                        {"prompt": args.prompt, "profile_id": args.profile},
+                        timeout=300.0,
+                    ),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "cursor-cancel":
+            print(json.dumps(client._post(f"/v1/ai/executions/{args.execution_id}/cancel"), indent=2))
+        elif args.cmd == "cursor-usage":
+            print(json.dumps(client._get("/v1/ai/usage"), indent=2))
     except httpx.HTTPError as exc:
         print(json.dumps({"error": "http_error", "message": str(exc)}), file=sys.stderr)
         raise SystemExit(1) from exc

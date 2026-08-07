@@ -44,6 +44,18 @@ AUDIT_EVENT_ALLOWLIST = frozenset(
         "audio.model.installed",
         "audio.model.verified",
         "audio.model.benchmark.completed",
+        "ai.run.started",
+        "ai.response.delta",
+        "ai.response.completed",
+        "ai.tool.proposed",
+        "ai.tool.result",
+        "ai.usage.updated",
+        "ai.run.cancelled",
+        "ai.run.failed",
+        "ai.run.timeout",
+        "ai.provider.unavailable",
+        "ai.model.changed",
+        "ai.thinking.signal",
     }
 )
 
@@ -59,6 +71,16 @@ DROP_KEYS = frozenset(
         "message",
         "prompt",
         "content",
+        "response",
+        "thinking",
+        "api_key",
+        "apikey",
+        "token",
+        "authorization",
+        "cookie",
+        "credential",
+        "secret",
+        "password",
     }
 )
 
