@@ -1,0 +1,71 @@
+# Local runtime data (keep directory via .gitkeep)
+data/*
+!data/.gitkeep
+
+# Secrets and credentials
+.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p12
+credentials.json
+secrets/
+
+# Python
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Node / TypeScript
+node_modules/
+dist/
+build/
+.turbo/
+*.tsbuildinfo
+
+# Graphify and generated graphs
+graphify-out/
+*.graph.html
+
+# SQLite and local DBs
+*.sqlite
+*.sqlite3
+*.db
+*.db-wal
+*.db-shm
+
+# OS / editor
+.DS_Store
+Thumbs.db
+Desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Logs and temp
+*.log
+logs/
+tmp/
+temp/
+*.tmp
+
+# Audio / media captures (never commit by default)
+captures/
+*.wav
+*.mp3
+*.webm
+
+# Packaging
+*.exe
+*.msi
+*.dmg
+release/

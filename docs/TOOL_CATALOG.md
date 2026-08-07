@@ -1,0 +1,754 @@
+# TOOL_CATALOG.md — Catálogo de herramientas MVP
+
+**Estado:** Normativo (Fase 0)  
+**Propietario:** ArchStack LLC  
+**Última revisión:** 2026-08-06  
+**Conteo MVP:** 15 herramientas + 2 controles de sesión
+
+---
+
+## 1. Propósito
+
+Inventario cerrado y tipado de lo que el broker puede ejecutar en el MVP. Si no está aquí, **no existe** para el modelo. Añadir una herramienta requiere actualizar este documento, PERMISSIONS y ACCEPTANCE_CRITERIA antes del código.
+
+---
+
+## 2. Alcance
+
+- 15 tools del broker.
+- Controles de sesión (no cuentan en el cupo 12–15).
+- Schemas de entrada, recibos, errores, undo y ejemplos JSON.
+- Perfiles de `cursor.ask`.
+
+---
+
+## 3. Fuera de alcance
+
+- Herramientas Fase 2+ (Playwright, VS Code extension API, subagentes write, graphify.update automático, etc.).
+- `powershell.raw`, `input.click`, `vision.*`, `git.push`, `files.delete`.
+
+---
+
+## 4. Convenciones
+
+- Nombres: `dominio.accion` en `snake` / puntos.
+- `additionalProperties: false` en todos los schemas de args.
+- El broker **revalida** `risk` según este catálogo; el valor del modelo se ignora si diverge.
+- Ids: `win_*`, `act_*`, `ses_*` con charset `[A-Za-z0-9_-]+`.
+- Errores comunes: `VALIDATION_ERROR`, `POLICY_DENIED`, `CONTEXT_STALE`, `NOT_FOUND`, `TIMEOUT`, `DEPENDENCY_DOWN`, `CANCELLED`, `SECURITY_VIOLATION`.
+
+### Controles de sesión (fuera del cupo)
+
+| Nombre | Descripción |
+|---|---|
+| `system.get_status` | Salud de audio, broker, sqlite, cursor adapter, obsidian path |
+| `audio.stop` | Corta TTS, cancela pending, cancela cursor runs |
+
+---
+
+## 5. Resumen de las 15
+
+| # | Tool | Risk | Auth |
+|---|---|---|---|
+| 1 | `window.list` | L0 | Auto |
+| 2 | `window.focus` | L1 | Auto |
+| 3 | `app.open` | L1 | Auto |
+| 4 | `app.close_safe` | L2 | Verbal |
+| 5 | `file.search` | L0 | Auto |
+| 6 | `file.open` | L1 | Auto |
+| 7 | `audio.volume.set` | L1 | Auto |
+| 8 | `task.run_registered` | L1/L2 | Según task |
+| 9 | `cursor.ask` | L0 | Auto |
+| 10 | `cursor.run.cancel` | L1 | Auto |
+| 11 | `obsidian.search` | L0 | Auto |
+| 12 | `obsidian.note.propose` | L0 | Auto |
+| 13 | `obsidian.note.upsert` | L2 | Verbal |
+| 14 | `graphify.query` | L0 | Auto |
+| 15 | `action.undo` | L2 | Verbal |
+
+---
+
+## 6. Definiciones
+
+### 6.1 `window.list`
+
+**Descripción:** Enumera ventanas de nivel superior visibles en la sesión actual.  
+**Risk:** L0  
+**Undo:** no
+
+**Input schema:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "include_minimized": { "type": "boolean", "default": false },
+    "name_contains": { "type": "string", "maxLength": 128 }
+  }
+}
+```
+
+**Resultado:**
+
+```json
+{
+  "windows": [
+    {
+      "window_id": "win_01A",
+      "title": "Somnus — Visual Studio Code",
+      "process_name": "Code.exe",
+      "pid": 4521
+    }
+  ]
+}
+```
+
+---
+
+### 6.2 `window.focus`
+
+**Descripción:** Enfoca una ventana por ID efímero obtenido vía `window.list`.  
+**Risk:** L1  
+**Undo:** restaurar `previous_window_id` si se capturó
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["window_id"],
+  "properties": {
+    "window_id": {
+      "type": "string",
+      "pattern": "^win_[A-Za-z0-9_-]+$"
+    },
+    "expected_title": { "type": "string", "maxLength": 256 }
+  }
+}
+```
+
+**Errores:** `NOT_FOUND`, `CONTEXT_STALE` (si `expected_title` no coincide).
+
+**Ejemplo request args:**
+
+```json
+{
+  "window_id": "win_01A",
+  "expected_title": "Somnus — Visual Studio Code"
+}
+```
+
+---
+
+### 6.3 `app.open`
+
+**Descripción:** Inicia una aplicación registrada.  
+**Risk:** L1  
+**Undo:** no automático (cerrar requiere `app.close_safe`)
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["executable_id"],
+  "properties": {
+    "executable_id": {
+      "type": "string",
+      "enum": ["vscode", "obsidian", "terminal", "explorer", "browser"]
+    },
+    "args": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "maxLength": 1024 }
+    },
+    "working_directory_id": {
+      "type": "string",
+      "description": "ID de root allowlisted, no path libre"
+    }
+  }
+}
+```
+
+El enum inicial es ilustrativo; el registro real vive en config local, pero **nunca** acepta path de ejecutable crudo del modelo.
+
+**Ejemplo:**
+
+```json
+{
+  "executable_id": "vscode",
+  "args": [],
+  "working_directory_id": "repo_somnus"
+}
+```
+
+---
+
+### 6.4 `app.close_safe`
+
+**Descripción:** Intenta cerrar una app/ventana de forma segura. No fuerza kill `-Force` en MVP.  
+**Risk:** L2  
+**Auth:** challenge verbal  
+**Undo:** no recupera documentos no guardados (impact debe decirlo)
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["target"],
+  "properties": {
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["window_id", "executable_id"] },
+        "window_id": { "type": "string", "pattern": "^win_[A-Za-z0-9_-]+$" },
+        "executable_id": { "type": "string", "maxLength": 64 }
+      }
+    },
+    "save_prompt_behavior": {
+      "type": "string",
+      "enum": ["cancel_if_unsaved", "allow_app_prompt"],
+      "default": "cancel_if_unsaved"
+    }
+  }
+}
+```
+
+**Challenge ejemplo:** `confirmo cerrar vscode`
+
+---
+
+### 6.5 `file.search`
+
+**Descripción:** Busca archivos bajo roots allowlisted.  
+**Risk:** L0
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["root_id", "query"],
+  "properties": {
+    "root_id": { "type": "string", "maxLength": 64 },
+    "query": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "glob": { "type": "string", "maxLength": 100 },
+    "limit": { "type": "integer", "minimum": 1, "maximum": 100, "default": 20 }
+  }
+}
+```
+
+**Security:** resolve path; deny escape del root.
+
+---
+
+### 6.6 `file.open`
+
+**Descripción:** Abre un archivo con el handler del sistema o app registrada, solo si la ruta canónica está bajo root allowlisted.  
+**Risk:** L1
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["root_id", "relative_path"],
+  "properties": {
+    "root_id": { "type": "string" },
+    "relative_path": {
+      "type": "string",
+      "maxLength": 512,
+      "pattern": "^(?!.*\\.\\.)(?!/).+"
+    },
+    "executable_id": { "type": "string" }
+  }
+}
+```
+
+---
+
+### 6.7 `audio.volume.set`
+
+**Descripción:** Ajusta el volumen de salida por defecto.  
+**Risk:** L1  
+**Undo:** restaurar `previous_level`
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["level"],
+  "properties": {
+    "level": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 100
+    },
+    "muted": { "type": "boolean" }
+  }
+}
+```
+
+**Política extra:** saltos absolutos que suban más de +30 puntos en una sola acción pueden requerir L2 en config futura; MVP: cap hard 100, soft warning en UI si > 85.
+
+---
+
+### 6.8 `task.run_registered`
+
+**Descripción:** Ejecuta una tarea PowerShell/proceso plantillada. El modelo solo elige `taskId` y parámetros tipados.  
+**Risk:** L1 por defecto (L2 si el registro lo indica)
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["task_id", "timeout_seconds"],
+  "properties": {
+    "task_id": {
+      "type": "string",
+      "enum": [
+        "list_processes",
+        "get_service_status",
+        "restart_dev_server",
+        "open_firewall_status"
+      ]
+    },
+    "parameters": {
+      "type": "object",
+      "additionalProperties": {
+        "type": ["string", "number", "boolean"]
+      }
+    },
+    "working_directory_id": { "type": "string" },
+    "timeout_seconds": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 300
+    },
+    "dry_run": { "type": "boolean", "default": false }
+  }
+}
+```
+
+**Prohibido en la plantilla:** `; | & && || > >> < \` $( Invoke-Expression iex`.
+
+**Registro ejemplo (config, no prompt):**
+
+```yaml
+tasks:
+  restart_dev_server:
+    risk: L2
+    command: "npm"
+    args: ["run", "dev:restart"]
+    cwd_id: "repo_somnus"
+```
+
+---
+
+### 6.9 `cursor.ask`
+
+**Descripción:** Pregunta a un perfil Cursor; stream de respuesta al core. No muta el filesystem salvo que en Fase 2 se añadan modos write (fuera de MVP).  
+**Risk:** L0  
+**Perfiles:** `general` | `repo`
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["profile", "prompt", "model_policy"],
+  "properties": {
+    "profile": { "type": "string", "enum": ["general", "repo"] },
+    "prompt": { "type": "string", "minLength": 1, "maxLength": 8000 },
+    "repo_id": { "type": "string" },
+    "graph_snapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "commit": { "type": "string" },
+        "graph_hash": { "type": "string" }
+      }
+    },
+    "context_attachments": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "required": ["source", "content"],
+        "properties": {
+          "source": { "type": "string", "maxLength": 200 },
+          "content": { "type": "string", "maxLength": 20000 }
+        }
+      }
+    },
+    "model_policy": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["strategy"],
+          "properties": {
+            "strategy": { "const": "router" },
+            "optimize_for": {
+              "type": "string",
+              "enum": ["cost", "balanced", "intelligence"]
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["strategy", "model_id"],
+          "properties": {
+            "strategy": { "const": "fixed" },
+            "model_id": { "type": "string" }
+          }
+        }
+      ]
+    },
+    "max_duration_seconds": {
+      "type": "integer",
+      "minimum": 10,
+      "maximum": 600,
+      "default": 180
+    }
+  }
+}
+```
+
+**Reglas:**
+
+- `profile=general` ⇒ ignorar `repo_id`; workspace vacío.
+- `profile=repo` ⇒ `repo_id` obligatorio; sandbox; sin tools Windows.
+- Adjuntos marcados `untrusted_data` en el prompt ensamblado.
+- Receipt incluye `run_id`, `model_id`, `duration_ms`, `finish_reason`.
+
+**Ejemplo general:**
+
+```json
+{
+  "profile": "general",
+  "prompt": "Explica OAuth a alto nivel en español.",
+  "model_policy": { "strategy": "router", "optimize_for": "balanced" }
+}
+```
+
+**Ejemplo repo:**
+
+```json
+{
+  "profile": "repo",
+  "repo_id": "somnus",
+  "prompt": "¿Cómo se autentican los administradores? Usa el grafo adjunto.",
+  "graph_snapshot": { "commit": "a13c5e7", "graph_hash": "sha256:abc" },
+  "model_policy": { "strategy": "router", "optimize_for": "balanced" }
+}
+```
+
+---
+
+### 6.10 `cursor.run.cancel`
+
+**Descripción:** Cancela un run Cursor activo.  
+**Risk:** L1 (siempre permitido)  
+**Undo:** no revierte side-effects ya aplicados dentro del sandbox del agente
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["run_id"],
+  "properties": {
+    "run_id": { "type": "string", "minLength": 1, "maxLength": 128 }
+  }
+}
+```
+
+---
+
+### 6.11 `obsidian.search`
+
+**Descripción:** Busca en carpetas permitidas del vault.  
+**Risk:** L0
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["vault_id", "query"],
+  "properties": {
+    "vault_id": { "type": "string", "enum": ["jarvis-main"] },
+    "query": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "path_prefix": {
+      "type": "string",
+      "pattern": "^(Inbox|Projects|Areas|Decisions|Procedures|Meetings|Daily|Jarvis|Archive)(/.*)?$"
+    },
+    "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 }
+  }
+}
+```
+
+---
+
+### 6.12 `obsidian.note.propose`
+
+**Descripción:** Genera una propuesta de nota (path + frontmatter + body) sin escribir. Puede usar Cursor internamente para redacción; si lo hace, registra invocación.  
+**Risk:** L0  
+**Output:** propuesta + `requires_confirmation: true` para un futuro upsert
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["vault_id", "note_type", "summary_seed"],
+  "properties": {
+    "vault_id": { "type": "string", "enum": ["jarvis-main"] },
+    "note_type": {
+      "type": "string",
+      "enum": ["decision", "risk", "procedure", "summary", "inbox_capture"]
+    },
+    "project_id": { "type": "string", "maxLength": 64 },
+    "summary_seed": { "type": "string", "maxLength": 8000 },
+    "sources": {
+      "type": "array",
+      "maxItems": 20,
+      "items": { "type": "string", "maxLength": 300 }
+    }
+  }
+}
+```
+
+---
+
+### 6.13 `obsidian.note.upsert`
+
+**Descripción:** Crea o actualiza una nota en carpetas permitidas.  
+**Risk:** L2  
+**Auth:** verbal  
+**Undo:** `restore_snapshot`
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "vault_id",
+    "relative_path",
+    "mode",
+    "content",
+    "expected_hash"
+  ],
+  "properties": {
+    "vault_id": { "type": "string", "enum": ["jarvis-main"] },
+    "relative_path": {
+      "type": "string",
+      "pattern": "^(Inbox|Projects|Decisions|Procedures|Jarvis)/.+\\.md$"
+    },
+    "mode": {
+      "type": "string",
+      "enum": ["create", "replace-section", "append-section", "replace-file"]
+    },
+    "heading": { "type": "string", "maxLength": 200 },
+    "content": { "type": "string", "maxLength": 50000 },
+    "expected_hash": { "type": ["string", "null"] }
+  }
+}
+```
+
+**Reglas broker:**
+
+1. Normalizar y rechazar `..`, symlinks, junctions, escape de vault.
+2. Bloquear escritura bajo `.obsidian/`.
+3. `create` exige `expected_hash=null` y que el archivo no exista.
+4. Update exige hash actual == `expected_hash`.
+5. Escritura atómica temp→rename.
+6. Guardar snapshot para undo.
+
+**Challenge ejemplo:** `confirmo nota de riesgos`
+
+**Receipt (extracto):**
+
+```json
+{
+  "status": "completed",
+  "result": {
+    "path": "Projects/Somnus/Risks.md",
+    "previous_hash": "sha256:...",
+    "new_hash": "sha256:...",
+    "bytes_written": 1842
+  },
+  "undo": {
+    "available": true,
+    "strategy": "restore_snapshot",
+    "expiresAt": "2026-08-06T23:59:00-06:00"
+  }
+}
+```
+
+---
+
+### 6.14 `graphify.query`
+
+**Descripción:** Consulta el grafo de un repo registrado.  
+**Risk:** L0
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["repo_id", "operation", "query"],
+  "properties": {
+    "repo_id": { "type": "string", "maxLength": 64 },
+    "operation": {
+      "type": "string",
+      "enum": ["query", "path", "explain"]
+    },
+    "query": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "target": { "type": "string", "maxLength": 500 },
+    "require_commit": {
+      "type": "string",
+      "pattern": "^[a-fA-F0-9]{7,40}$"
+    }
+  }
+}
+```
+
+**Errores:** `DEPENDENCY_DOWN` (graphify ausente), `CONTEXT_STALE` (commit no coincide), `NOT_FOUND` (sin índice; MVP puede devolver instrucción de construir manualmente).
+
+**Nota:** relaciones inferidas se etiquetan como `inferred` en el result; no son prueba de corrección.
+
+---
+
+### 6.15 `action.undo`
+
+**Descripción:** Ejecuta la receta de undo de una acción previa.  
+**Risk:** L2  
+**Auth:** verbal
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action_id"],
+  "properties": {
+    "action_id": {
+      "type": "string",
+      "pattern": "^act_[A-Za-z0-9_-]+$"
+    }
+  }
+}
+```
+
+**Estrategias soportadas MVP:**
+
+| Strategy | Efecto |
+|---|---|
+| `restore_snapshot` | Reescribe archivo/nota al snapshot |
+| `restore_volume` | Vuelve nivel de audio |
+| `restore_focus` | Best-effort foco previo |
+| `delete_created_file` | Borra archivo solo si hash==creado por Jarvis (única excepción de delete) |
+
+Si no hay estrategia o expiró: `POLICY_DENIED` / `NOT_FOUND`.
+
+**Challenge ejemplo:** `confirmo deshacer nota de riesgos`
+
+---
+
+## 7. Envelope común de invocación
+
+Toda tool se invoca como:
+
+```json
+{
+  "requestId": "req_01...",
+  "sessionId": "ses_01...",
+  "tool": "obsidian.note.upsert",
+  "risk": "L2",
+  "arguments": { },
+  "idempotencyKey": "idem_01...",
+  "confirmation": {
+    "confirmationId": "cnf_01...",
+    "argumentHash": "sha256:..."
+  },
+  "deadlineMs": 30000,
+  "dryRun": false
+}
+```
+
+---
+
+## 8. Decisiones
+
+| Decisión | Motivo | Descartada |
+|---|---|---|
+| Fusionar asks Cursor en una tool + profile | Mantener cupo 15 | Dos tools separadas + quitar volumen |
+| `app.close_safe` L2 | Riesgo de pérdida | Cierre L1 |
+| Enum ilustrativo de apps/tasks | Claridad | Path libre “por flexibilidad” |
+| Sin `graphify.update` en cupo MVP | Soft-integration | Forzar watch en MVP |
+
+---
+
+## 9. Riesgos y casos límite
+
+- Enum de `executable_id` desactualizado → fallar con mensaje “app no registrada”.
+- `cursor.ask` repo sin sandbox por bug → prueba ACCEPTANCE + deny-by-default.
+- Undo concurrente de la misma acción → idempotency; segunda call no-op o error claro.
+- `file.search` query demasiado amplia → hard limit + timeout.
+
+---
+
+## 10. Dependencias
+
+PERMISSIONS, SECURITY_MODEL, ARCHITECTURE, MEMORY_POLICY, ACCEPTANCE_CRITERIA, PRODUCT_SPEC.
+
+---
+
+## 11. Preguntas pendientes
+
+1. Lista final de `executable_id` del primer instalador.
+2. ¿`replace-file` se permite en MVP o solo section modes?
+3. ¿Se expone `dryRun` a voz o solo a UI/dev?
+
+---
+
+## 12. Criterios de aprobación
+
+- [ ] Exactamente 15 tools de broker documentadas.
+- [ ] Cada una tiene risk, schema, errores y undo.
+- [ ] Ninguna tool prohibida aparece como implementable.
+- [ ] Excepción `delete_created_file` explícita.
+- [ ] Coherente con PERMISSIONS §5–6.
+
+---
+
+## 13. Historial
+
+| Fecha | Cambio |
+|---|---|
+| 2026-08-06 | Creación inicial Fase 0 |

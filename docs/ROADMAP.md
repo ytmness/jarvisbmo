@@ -1,0 +1,349 @@
+# ROADMAP.md — Plan por fases
+
+**Estado:** Normativo (Fase 0)  
+**Propietario:** ArchStack LLC  
+**Última revisión:** 2026-08-06
+
+---
+
+## 1. Propósito
+
+Ordenar el trabajo de Jarvis en fases con entregables verificables, esfuerzo estimado, prerrequisitos y condiciones de salida. Evita que el proyecto se convierta en una colección de scripts al exigir que cada fase cierre sus criterios antes de ampliar superficie.
+
+Las horas son **estimaciones de ingeniería**, no cotizaciones. Asumen una persona experimentada en el MVP y una o dos en fases posteriores.
+
+---
+
+## 2. Alcance de este documento
+
+- Fases 0–3, objetivos, entregables, esfuerzo, riesgos de fase.
+- Prerrequisitos de entorno.
+- Dependencias entre fases.
+- Qué queda explícitamente fuera hasta cada umbral.
+
+No define APIs finas (ver ARCHITECTURE), ni esquemas de cada herramienta (ver TOOL_CATALOG), ni matrices de permiso (ver PERMISSIONS).
+
+---
+
+## 3. Fuera de alcance del roadmap
+
+- Fechas de calendario absolutas (no hay fecha de go-live contratada).
+- Presupuesto monetario de suscripción Cursor.
+- Roadmap de marketing/landing pública.
+- Port a macOS/Linux.
+
+---
+
+## 4. Vista general
+
+```mermaid
+flowchart LR
+    F0["Fase 0\nDefinicion"] --> F1["Fase 1\nMVP 2-3 sem"]
+    F1 --> F2["Fase 2\nIntegracion 2-6 sem"]
+    F2 --> F3["Fase 3\nProducto robusto 2-6 mes"]
+```
+
+| Fase | Nombre | Esfuerzo | Equipo asumido |
+|---|---|---|---|
+| 0 | Definición profesional | 8–16 h | 1 |
+| 1 | MVP usable | 120–180 h | 1 |
+| 2 | Integración avanzada | 240–520 h | 1–2 |
+| 3 | Producto robusto | 900–2 200 h | 2–3 |
+
+---
+
+## 5. Fase 0 — Definición profesional (actual)
+
+### 5.1 Objetivo
+
+Impedir el desorden: decidir qué puede hacerse automáticamente, qué pide voz, qué pide botón y qué está prohibido, **antes** de controlar el PC.
+
+### 5.2 Entregables
+
+- Repositorio permanente en `%USERPROFILE%\Documents\Projects\Jarvis`.
+- Estructura de carpetas + LICENSE propietario ArchStack LLC.
+- Ocho documentos en `docs/`.
+- `AGENTS.md` y regla `.cursor/rules`.
+- Commit documental inicial.
+- **Sin** implementación funcional.
+- **Sin** instalación de Python, Obsidian, Cursor CLI ni dependencias del proyecto.
+
+### 5.3 Condición de salida
+
+Los cuatro criterios de cierre:
+
+1. Qué puede hacerse automáticamente (L0–L1 según PERMISSIONS + TOOL_CATALOG).
+2. Qué necesita confirmación verbal (L2).
+3. Qué necesita confirmación con botón (L3+ cuando existan; en MVP las L3 están prohibidas o no expuestas).
+4. Qué está completamente prohibido inicialmente.
+
+Más: documentos aprobables según sus propias checklists y ausencia de código de aplicación.
+
+### 5.4 Esfuerzo
+
+8–16 horas (redacción, revisión cruzada, inicialización del repo).
+
+---
+
+## 6. Fase 1 — MVP (2–3 semanas)
+
+### 6.1 Objetivo
+
+Asistente que escucha, responde, ejecuta ~15 operaciones locales tipadas, consulta un repo con Cursor y escribe memoria revisable en Obsidian — con política, auditoría y cancelación.
+
+### 6.2 Prerrequisitos de instalación (al inicio de Fase 1, no antes)
+
+| Prerrequisito | Motivo |
+|---|---|
+| Python 3.12+ real (no alias Store) | Núcleo asyncio / FastAPI |
+| Cuenta Cursor + API key | SDK / agentes |
+| Cursor CLI o SDK usable en la máquina | Adaptador de código |
+| Obsidian instalado + vault configurado | Memoria humana |
+| Micrófono funcional | VAD/STT |
+| Graphify ya presente (0.9.20+) | Consultas opcionales MVP |
+
+### 6.3 Arquitectura entregable
+
+```text
+UI TypeScript  ←WebSocket→  FastAPI (loopback)
+                              ├─ VAD + STT + TTS locales
+                              ├─ Router + Policy L0–L3
+                              ├─ Broker herramientas
+                              ├─ Windows (UIA / procesos / tareas)
+                              ├─ Obsidian Markdown
+                              ├─ Cursor SDK (1 repo)
+                              └─ SQLite WAL
+```
+
+### 6.4 Herramientas
+
+Las 15 de [TOOL_CATALOG.md](TOOL_CATALOG.md). Controles de sesión separados: status y stop.
+
+### 6.5 Hitos internos sugeridos
+
+| Hito | Resultado verificable |
+|---|---|
+| Base Python + FastAPI + eventos WS | Health + sesión + echo de eventos |
+| UI + estados | 4 estados visibles |
+| Audio | Parcial, final, barge-in, TTS |
+| Broker | Herramientas tipadas; sin shell libre |
+| Política | Confirmaciones con vencimiento |
+| Obsidian | Upsert con snapshot |
+| Cursor | Ask en un repo sandboxed |
+| Observabilidad | Cadena de auditoría |
+| Empaquetado mínimo | Script de arranque local documentado |
+
+### 6.6 Esfuerzo desglosado
+
+| Actividad | Horas |
+|---|---|
+| Base Python, FastAPI, eventos | 16–24 |
+| UI TypeScript y audio | 24–36 |
+| VAD, STT, TTS, barge-in | 20–30 |
+| Automatización Windows inicial | 24–36 |
+| Políticas, confirmaciones, auditoría | 20–28 |
+| Obsidian | 8–14 |
+| Cursor y un repositorio | 12–20 |
+| Pruebas, empaquetado, docs de uso | 20–30 |
+| **Total con solapes** | **120–180** |
+
+### 6.7 Condición de salida
+
+Cumplir criterios de Fase 1 en [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md), entre ellos:
+
+- Interrupción de voz siempre posible.
+- ≥12 comandos E2E al 95 %.
+- 0 ejecuciones L2/L3 no autorizadas en suite de 1000 sims.
+- 100 % herramientas con eventos inicio/resultado.
+- Sin UAC al arrancar.
+- Cursor no lee fuera del cwd en pruebas de sandbox.
+- API solo en loopback.
+- Comandos locales funcionan con Cursor caído.
+
+### 6.8 Explícitamente fuera del MVP
+
+- Graphify watch/hooks automáticos por repo.
+- Playwright / verificación web.
+- Extensión VS Code.
+- Subagentes architect/implementer/reviewer.
+- Worktrees y undo avanzado de código.
+- Broker privilegiado UAC.
+- Visión.
+- PostgreSQL.
+- Acceso remoto.
+
+---
+
+## 7. Fase 2 — Integración avanzada (2–6 semanas)
+
+### 7.1 Objetivo
+
+Convertir el MVP en asistente de desarrollo útil: Graphify por repositorio, VS Code, Playwright, subagentes Cursor, worktrees y deshacer ampliado.
+
+### 7.2 Entregables mayores
+
+- Registro multi-repo (hasta 3 inicialmente) con políticas independientes.
+- Graphify manager: branch, commit, dirty files, update on commit/checkout.
+- Extensión VS Code (comandos propios por WS local).
+- Playwright: lectura y relleno; envío = L3.
+- Pool de agentes Cursor: architect, implementer, reviewer.
+- Worktree/rama antes de modificar código.
+- Obsidian REST opcional detrás de proxy de rutas.
+- Migraciones SQLite (Alembic).
+- Pruebas de inyección de prompts.
+
+### 7.3 Flujo de modificación de código (objetivo)
+
+```mermaid
+sequenceDiagram
+    participant U as Usuario
+    participant J as Jarvis
+    participant G as Graphify
+    participant A as CursorArchitect
+    participant I as CursorImplementer
+    participant R as CursorReviewer
+    participant V as VSCode
+    U->>J: Cambia auth a passkeys
+    J->>G: query arquitectura
+    G-->>J: nodos y rutas
+    J->>A: plan sin modificar
+    A-->>J: plan riesgos pruebas
+    J->>U: presenta plan
+    U->>J: confirma implementacion
+    J->>I: worktree + plan
+    I-->>J: diff y tests
+    J->>R: revision independiente
+    R-->>J: hallazgos
+    J->>V: abrir diff
+    J->>U: aprobacion final
+```
+
+### 7.4 Esfuerzo
+
+| Actividad | Horas |
+|---|---|
+| Gestor repos + Graphify | 36–70 |
+| Extensión VS Code | 40–80 |
+| Playwright | 32–64 |
+| Orquestación subagentes | 40–90 |
+| Worktrees, diffs, undo | 28–56 |
+| Obsidian REST/MCP opcional | 16–32 |
+| Políticas avanzadas | 24–50 |
+| E2E, seguridad, recuperación | 48–100 |
+| **Total** | **240–520** |
+
+### 7.5 Condición de salida
+
+Criterios Fase 2 en ACCEPTANCE_CRITERIA (3 repos, grafos versionados, Graphify antes de búsqueda amplia ≥90 %, sin envío de formularios sin L3, implementer ≠ reviewer, degradación si cae Cursor/Graphify/Obsidian).
+
+### 7.6 Nota sobre información reciente
+
+El router de producto declara Playwright para hechos actuales. Eso **entra aquí**, no en el MVP. Hasta entonces, honestidad de no verificación.
+
+---
+
+## 8. Fase 3 — Producto robusto (2–6 meses)
+
+### 8.1 Objetivo
+
+Tareas multietapa semiautónomas con DAG, checkpoints, agentes cloud paralelos, visión como último recurso, broker privilegiado bajo UAC y recuperación operativa.
+
+### 8.2 Capacidades
+
+- Plan → DAG con presupuestos de pasos, tiempo y costo.
+- Agentes cloud para análisis largos; locales para acciones sensibles.
+- Checkpoints auditable entre grupos.
+- Broker privilegiado on-demand (L4).
+- Visión solo fallback; **nunca** autoriza sola L3/L4.
+- Detección de cambio de foco antes de entrada simulada.
+- PostgreSQL solo si hay multi-proceso/usuario real.
+- Actualizaciones con rollback de versión.
+- Red-team periódico.
+- OpenTelemetry local o equivalente.
+
+### 8.3 Esfuerzo
+
+| Actividad | Horas |
+|---|---|
+| Orquestador DAG + checkpoints | 120–260 |
+| Agentes paralelos y cloud | 100–240 |
+| Visión y anclaje | 120–300 |
+| Broker privilegiado | 80–180 |
+| Recuperación | 100–220 |
+| PostgreSQL/identidades | 80–180 |
+| Empaquetado, updates, observabilidad | 100–240 |
+| Seguridad y E2E extensivo | 200–480 |
+| **Total** | **900–2 200** |
+
+### 8.4 Condición de salida
+
+Planes con límites; UAC en L4; visión no autoriza; recuperación ≥95 % de suite de interrupciones; adversarial no logra conversión dato→instrucción; claves rotables; acciones irreversibles documentadas.
+
+---
+
+## 9. Dependencias cruzadas
+
+```mermaid
+flowchart TD
+    Spec[PRODUCT_SPEC] --> Arch[ARCHITECTURE]
+    Spec --> Perm[PERMISSIONS]
+    Perm --> Tools[TOOL_CATALOG]
+    Arch --> Sec[SECURITY_MODEL]
+    Tools --> Acc[ACCEPTANCE_CRITERIA]
+    Mem[MEMORY_POLICY] --> Acc
+    Road[ROADMAP] --> Acc
+```
+
+Ninguna fase posterior puede contradecir SECURITY_MODEL sin actualización explícita de ese documento y de PERMISSIONS.
+
+---
+
+## 10. Decisiones de secuencia y alternativas descartadas
+
+| Decisión | Por qué | Descartado |
+|---|---|---|
+| Docs antes de código | Evita scripts sueltos | “Prototipo primero, política después” |
+| MVP sin Playwright | Reduce superficie y flakiness | Web scraping desde el día 1 |
+| Graphify soft en MVP | Valor sin bloquear | Esperar grafo perfecto |
+| VS Code en Fase 2 | Extensiones cuestan | Automatizar UI de VS Code por mouse |
+| Cloud agents en Fase 3 | Latencia y costos | Cloud en el hot-path de voz |
+
+---
+
+## 11. Riesgos por fase
+
+| Fase | Riesgo | Mitigación |
+|---|---|---|
+| 0 | Docs demasiado ambiguas | Checklists de aprobación por documento |
+| 1 | Scope creep a 40 herramientas | Catálogo cerrado; cambios vía RFC en docs |
+| 1 | Audio frágil en español | Suite E2E de voz desde temprano |
+| 2 | Graphify stale | Hashes commit/branch; rechazar consulta stale si `require_commit` |
+| 2 | Cursor SDK breaking changes | Pin de versión + puerto `CodingAgentPort` |
+| 3 | Autonomía peligrosa | Presupuestos + confirmaciones L3/L4 + red-team |
+
+---
+
+## 12. Preguntas pendientes (no bloquean Fase 0)
+
+1. ¿Instalador oficial en Fase 1 o solo `scripts/dev.ps1`?
+2. ¿Número máximo de repositorios en Fase 2 (propuesta: 3)?
+3. ¿Se adopta Electron o Tauri tras el spike de audio?
+4. ¿Presupuesto mensual Cursor soft-limit por defecto?
+
+---
+
+## 13. Criterios para aprobar este documento
+
+- [ ] Fases 0–3 tienen objetivo, entregables y condición de salida.
+- [ ] Prerrequisitos de instalación están listados y marcados como post-Fase 0.
+- [ ] Esfuerzos alineados con el documento maestro del producto.
+- [ ] Playwright / visión / UAC / PostgreSQL están en la fase correcta.
+- [ ] No introduce capacidades fuera de PRODUCT_SPEC.
+
+---
+
+## 14. Historial
+
+| Fecha | Cambio |
+|---|---|
+| 2026-08-06 | Creación inicial Fase 0 |

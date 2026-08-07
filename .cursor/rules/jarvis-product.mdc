@@ -1,0 +1,16 @@
+---
+description: Normas duras del producto Jarvis para agentes en este repo
+alwaysApply: true
+---
+
+# Jarvis — reglas de producto
+
+- Leer `docs/` antes de implementar capacidades nuevas.
+- Cursor nunca controla Windows; solo razonamiento y código vía adaptador.
+- Toda acción mutable pasa por broker + motor de políticas L0–L4.
+- Único proveedor de IA de pago: Cursor. No añadir otras APIs de modelos.
+- Voz, STT, TTS, Graphify, Obsidian filesystem, SQLite y Windows automation son locales.
+- No inventar herramientas fuera de `docs/TOOL_CATALOG.md`.
+- No shell libre, no visión en MVP, no acceso remoto, no admin permanente.
+- API solo en loopback. Sin secretos en git ni en prompts.
+- Responder al usuario en español.
