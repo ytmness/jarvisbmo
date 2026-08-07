@@ -143,6 +143,118 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         return {"events": ctx.db.recent_audit(session_id=session_id, limit=limit)}
 
+    # --- Audio Phase 2 ---
+    @app.get("/v1/audio/devices")
+    async def audio_devices(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        devices = ctx.audio_services["devices"].list_devices()
+        await ctx.bus.publish(
+            EventEnvelope(
+                event_type="audio.device.enumerated",
+                session_id=session_id,
+                source="api",
+                payload={"count": len(devices)},
+            )
+        )
+        return {"devices": [d.model_dump(mode="json") for d in devices]}
+
+    class SelectDeviceBody(BaseModel):
+        signature: str | None = None
+
+    @app.post("/v1/audio/devices/select")
+    async def select_device(body: SelectDeviceBody, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.audio
+        device = runtime.audio.select_device(body.signature)
+        return {"device": device.model_dump(mode="json")}
+
+    @app.get("/v1/audio/config")
+    async def audio_config(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.audio
+        return {
+            "config": runtime.audio.config.model_dump(mode="json"),
+            "model_name": runtime.audio.model_name,
+            "mode": ctx.audio_services.get("mode"),
+        }
+
+    @app.post("/v1/audio/capture/start")
+    async def capture_start(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.audio
+        return await runtime.audio.push_to_talk()
+
+    @app.post("/v1/audio/capture/cancel")
+    async def capture_cancel(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.audio
+        await runtime.audio.cancel()
+        return {"status": "cancelled", "state": runtime.state_machine.state.value}
+
+    @app.get("/v1/audio/voices")
+    async def audio_voices(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        return {"voices": ctx.audio_services["speech"].list_voices()}
+
+    class SpeakBody(BaseModel):
+        text: str = Field(min_length=1, max_length=4000)
+        voice_id: str | None = None
+
+    @app.post("/v1/audio/speak")
+    async def audio_speak(body: SpeakBody, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        from jarvis_audio_contracts.models import SpeechRequest
+        from jarvis_contracts.ids import new_id
+
+        runtime = ctx.get_session(session_id)
+        assert runtime
+        req = SpeechRequest(
+            text=body.text,
+            voice_id=body.voice_id,
+            session_id=session_id,
+            request_id=new_id("req"),
+        )
+        result = await ctx.audio_services["speech"].speak(req)
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/audio/speak/stop")
+    async def audio_speak_stop(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        await ctx.audio_services["speech"].stop()
+        runtime = ctx.get_session(session_id)
+        if runtime and runtime.audio:
+            await runtime.audio.cancel()
+        return {"stopped": True}
+
+    @app.get("/v1/audio/models")
+    async def audio_models(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        return {"models": ctx.audio_services["models"].list_models()}
+
+    class ModelNameBody(BaseModel):
+        name: str
+
+    @app.post("/v1/audio/models/install")
+    async def models_install(body: ModelNameBody, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        result = ctx.audio_services["models"].install(body.name)
+        await ctx.bus.publish(
+            EventEnvelope(
+                event_type="audio.model.installed",
+                session_id=session_id,
+                source="api",
+                payload={"name": body.name, "verified": result.get("verified")},
+            )
+        )
+        return result
+
+    @app.post("/v1/audio/models/verify")
+    async def models_verify(body: ModelNameBody, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        result = ctx.audio_services["models"].verify(body.name)
+        await ctx.bus.publish(
+            EventEnvelope(
+                event_type="audio.model.verified",
+                session_id=session_id,
+                source="api",
+                payload={"name": body.name, "verified": result.get("verified")},
+            )
+        )
+        return result
+
     @app.websocket("/v1/sessions/{session_id}/events")
     async def session_events(websocket: WebSocket, session_id: str) -> None:
         token = websocket.query_params.get("token")

@@ -19,11 +19,21 @@ class DiagClient:
 
     def _headers(self) -> dict[str, str]:
         if not self.session_id or not self.token:
-            raise SystemExit("Missing session. Run: jarvis-diag session new")
+            raise SystemExit("Missing session. Run: jarvis-diag session-new")
         return {
             "X-Jarvis-Session": self.session_id,
             "X-Jarvis-Token": self.token,
         }
+
+    def _get(self, path: str, **kwargs: Any) -> Any:
+        r = httpx.get(f"{self.base}{path}", headers=self._headers(), timeout=60.0, **kwargs)
+        r.raise_for_status()
+        return r.json()
+
+    def _post(self, path: str, body: dict | None = None, timeout: float = 120.0) -> Any:
+        r = httpx.post(f"{self.base}{path}", headers=self._headers(), json=body or {}, timeout=timeout)
+        r.raise_for_status()
+        return r.json()
 
     def health(self) -> Any:
         return httpx.get(f"{self.base}/v1/health", timeout=10.0).json()
@@ -40,13 +50,7 @@ class DiagClient:
         return data
 
     def state(self) -> Any:
-        r = httpx.get(
-            f"{self.base}/v1/sessions/{self.session_id}/state",
-            headers=self._headers(),
-            timeout=10.0,
-        )
-        r.raise_for_status()
-        return r.json()
+        return self._get(f"/v1/sessions/{self.session_id}/state")
 
     def request_send(self, tool_id: str, risk: str, args_json: str) -> Any:
         body = {
@@ -54,16 +58,11 @@ class DiagClient:
             "expected_risk": risk,
             "arguments": json.loads(args_json) if args_json else {},
         }
-        r = httpx.post(
-            f"{self.base}/v1/requests",
-            headers=self._headers(),
-            json=body,
-            timeout=60.0,
-        )
-        r.raise_for_status()
-        return r.json()
+        return self._post("/v1/requests", body, timeout=60.0)
 
-    def confirm(self, action_id: str, confirmation_id: str, challenge: str, tool_id: str, risk: str, args_json: str) -> Any:
+    def confirm(
+        self, action_id: str, confirmation_id: str, challenge: str, tool_id: str, risk: str, args_json: str
+    ) -> Any:
         body = {
             "confirmation_id": confirmation_id,
             "challenge": challenge,
@@ -71,33 +70,13 @@ class DiagClient:
             "expected_risk": risk,
             "arguments": json.loads(args_json) if args_json else {},
         }
-        r = httpx.post(
-            f"{self.base}/v1/actions/{action_id}/confirm",
-            headers=self._headers(),
-            json=body,
-            timeout=60.0,
-        )
-        r.raise_for_status()
-        return r.json()
+        return self._post(f"/v1/actions/{action_id}/confirm", body, timeout=60.0)
 
     def cancel(self, action_id: str) -> Any:
-        r = httpx.post(
-            f"{self.base}/v1/actions/{action_id}/cancel",
-            headers=self._headers(),
-            timeout=10.0,
-        )
-        r.raise_for_status()
-        return r.json()
+        return self._post(f"/v1/actions/{action_id}/cancel")
 
     def audit(self, limit: int = 20) -> Any:
-        r = httpx.get(
-            f"{self.base}/v1/audit/recent",
-            headers=self._headers(),
-            params={"limit": limit},
-            timeout=10.0,
-        )
-        r.raise_for_status()
-        return r.json()
+        return self._get("/v1/audit/recent", params={"limit": limit})
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -127,6 +106,26 @@ def main(argv: list[str] | None = None) -> None:
 
     p_audit = sub.add_parser("audit")
     p_audit.add_argument("--limit", type=int, default=20)
+
+    # Audio
+    sub.add_parser("audio-devices")
+    p_sel = sub.add_parser("audio-select")
+    p_sel.add_argument("--signature", default=None)
+    sub.add_parser("audio-config")
+    sub.add_parser("audio-ptt")
+    sub.add_parser("audio-cancel")
+    sub.add_parser("audio-voices")
+    p_speak = sub.add_parser("audio-speak")
+    p_speak.add_argument("text")
+    p_speak.add_argument("--voice-id", default=None)
+    sub.add_parser("audio-stop")
+    sub.add_parser("models-list")
+    p_mi = sub.add_parser("models-install")
+    p_mi.add_argument("name")
+    p_mv = sub.add_parser("models-verify")
+    p_mv.add_argument("name")
+    p_demo = sub.add_parser("voice-demo")
+    p_demo.add_argument("--text", default="Hola, soy Jarvis. Sistemas locales listos.")
 
     args = parser.parse_args(argv)
     client = DiagClient(args.base)
@@ -158,6 +157,40 @@ def main(argv: list[str] | None = None) -> None:
             print(json.dumps(client.cancel(args.action_id), indent=2))
         elif args.cmd == "audit":
             print(json.dumps(client.audit(args.limit), indent=2))
+        elif args.cmd == "audio-devices":
+            print(json.dumps(client._get("/v1/audio/devices"), indent=2))
+        elif args.cmd == "audio-select":
+            print(json.dumps(client._post("/v1/audio/devices/select", {"signature": args.signature}), indent=2))
+        elif args.cmd == "audio-config":
+            print(json.dumps(client._get("/v1/audio/config"), indent=2))
+        elif args.cmd == "audio-ptt":
+            print(json.dumps(client._post("/v1/audio/capture/start", timeout=180.0), indent=2))
+        elif args.cmd == "audio-cancel":
+            print(json.dumps(client._post("/v1/audio/capture/cancel"), indent=2))
+        elif args.cmd == "audio-voices":
+            print(json.dumps(client._get("/v1/audio/voices"), indent=2))
+        elif args.cmd == "audio-speak":
+            print(
+                json.dumps(
+                    client._post("/v1/audio/speak", {"text": args.text, "voice_id": args.voice_id}),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "audio-stop":
+            print(json.dumps(client._post("/v1/audio/speak/stop"), indent=2))
+        elif args.cmd == "models-list":
+            print(json.dumps(client._get("/v1/audio/models"), indent=2))
+        elif args.cmd == "models-install":
+            print(json.dumps(client._post("/v1/audio/models/install", {"name": args.name}, timeout=600.0), indent=2))
+        elif args.cmd == "models-verify":
+            print(json.dumps(client._post("/v1/audio/models/verify", {"name": args.name}), indent=2))
+        elif args.cmd == "voice-demo":
+            print(
+                json.dumps(
+                    client._post("/v1/audio/speak", {"text": args.text}),
+                    indent=2,
+                )
+            )
     except httpx.HTTPError as exc:
         print(json.dumps({"error": "http_error", "message": str(exc)}), file=sys.stderr)
         raise SystemExit(1) from exc
