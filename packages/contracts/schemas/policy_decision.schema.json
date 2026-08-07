@@ -1,0 +1,92 @@
+{
+  "$defs": {
+    "PolicyVerdict": {
+      "enum": [
+        "allow",
+        "deny",
+        "require_confirmation"
+      ],
+      "title": "PolicyVerdict",
+      "type": "string"
+    },
+    "RiskLevel": {
+      "enum": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "title": "RiskLevel",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "allowed_capabilities": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Allowed Capabilities",
+      "type": "array"
+    },
+    "challenge": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Challenge"
+    },
+    "confirmation_ttl_seconds": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Confirmation Ttl Seconds"
+    },
+    "decision": {
+      "$ref": "#/$defs/PolicyVerdict"
+    },
+    "denied_capabilities": {
+      "items": {
+        "type": "string"
+      },
+      "title": "Denied Capabilities",
+      "type": "array"
+    },
+    "reason": {
+      "title": "Reason",
+      "type": "string"
+    },
+    "requires_confirmation": {
+      "default": false,
+      "title": "Requires Confirmation",
+      "type": "boolean"
+    },
+    "risk_level": {
+      "$ref": "#/$defs/RiskLevel"
+    },
+    "rule_id": {
+      "title": "Rule Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "decision",
+    "risk_level",
+    "rule_id",
+    "reason"
+  ],
+  "title": "PolicyDecision",
+  "type": "object"
+}

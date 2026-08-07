@@ -1,0 +1,11 @@
+{
+  "decision": "allow",
+  "risk_level": "L0",
+  "rule_id": "auto_l0",
+  "reason": "ok",
+  "requires_confirmation": false,
+  "confirmation_ttl_seconds": null,
+  "allowed_capabilities": ["diagnostics.echo"],
+  "denied_capabilities": [],
+  "challenge": null
+}

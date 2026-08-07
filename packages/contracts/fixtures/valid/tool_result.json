@@ -1,0 +1,17 @@
+{
+  "request_id": "req_fixture01",
+  "action_id": "act_fixture01",
+  "tool_id": "diagnostics.echo",
+  "status": "completed",
+  "started_at": "2026-08-06T18:00:00+00:00",
+  "finished_at": "2026-08-06T18:00:01+00:00",
+  "result": { "echo": "hola" },
+  "error_code": null,
+  "error_message": null,
+  "retryable": false,
+  "confirmation_id": null,
+  "challenge": null,
+  "expires_at": null,
+  "policy_rule_id": "auto_l0",
+  "policy_reason": "L0 tools execute automatically within allowlists"
+}

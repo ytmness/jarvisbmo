@@ -1,0 +1,136 @@
+{
+  "$defs": {
+    "ConfirmationBinding": {
+      "additionalProperties": false,
+      "properties": {
+        "argument_hash": {
+          "title": "Argument Hash",
+          "type": "string"
+        },
+        "confirmation_id": {
+          "title": "Confirmation Id",
+          "type": "string"
+        }
+      },
+      "required": [
+        "confirmation_id",
+        "argument_hash"
+      ],
+      "title": "ConfirmationBinding",
+      "type": "object"
+    },
+    "Requester": {
+      "enum": [
+        "user",
+        "adapter",
+        "system"
+      ],
+      "title": "Requester",
+      "type": "string"
+    },
+    "RiskLevel": {
+      "enum": [
+        "L0",
+        "L1",
+        "L2",
+        "L3",
+        "L4"
+      ],
+      "title": "RiskLevel",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "action_id": {
+      "title": "Action Id",
+      "type": "string"
+    },
+    "arguments": {
+      "additionalProperties": true,
+      "title": "Arguments",
+      "type": "object"
+    },
+    "confirmation": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/ConfirmationBinding"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null
+    },
+    "contract_version": {
+      "default": "1.0.0",
+      "title": "Contract Version",
+      "type": "string"
+    },
+    "correlation_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Correlation Id"
+    },
+    "created_at": {
+      "format": "date-time",
+      "title": "Created At",
+      "type": "string"
+    },
+    "deadline_ms": {
+      "default": 30000,
+      "title": "Deadline Ms",
+      "type": "integer"
+    },
+    "dry_run": {
+      "default": false,
+      "title": "Dry Run",
+      "type": "boolean"
+    },
+    "expected_risk": {
+      "$ref": "#/$defs/RiskLevel"
+    },
+    "idempotency_key": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Idempotency Key"
+    },
+    "request_id": {
+      "title": "Request Id",
+      "type": "string"
+    },
+    "requester": {
+      "$ref": "#/$defs/Requester"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "tool_id": {
+      "title": "Tool Id",
+      "type": "string"
+    }
+  },
+  "required": [
+    "session_id",
+    "tool_id",
+    "expected_risk",
+    "requester"
+  ],
+  "title": "ToolRequest",
+  "type": "object"
+}

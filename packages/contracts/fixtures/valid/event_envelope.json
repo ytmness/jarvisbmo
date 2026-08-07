@@ -1,0 +1,11 @@
+{
+  "envelope_version": "1.0.0",
+  "event_type": "tool.completed",
+  "event_id": "evt_fixture01",
+  "session_id": "ses_fixture01",
+  "correlation_id": "req_fixture01",
+  "causation_id": "req_fixture01",
+  "occurred_at": "2026-08-06T18:00:01+00:00",
+  "source": "broker",
+  "payload": { "tool_id": "diagnostics.echo" }
+}

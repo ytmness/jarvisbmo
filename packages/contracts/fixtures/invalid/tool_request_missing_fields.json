@@ -1,0 +1,4 @@
+{
+  "tool_id": "diagnostics.echo",
+  "arguments": { "message": "missing required fields" }
+}
