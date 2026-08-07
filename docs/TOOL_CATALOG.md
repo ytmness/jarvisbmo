@@ -85,6 +85,22 @@ Las **15 tools de producto** originales permanecen estables. Fase 4 **extiende**
 
 Sin `ApplicationAutomationManifest` aplicable → `DENY`. Cursor nunca propone ni modifica `risk_level`.
 
+### 5.0b Extensiones Memory / Obsidian (Fase 5)
+
+> **ADR-0027:** el dominio interno es `Memory*`; los Tool IDs canónicos permanecen `obsidian.*` + `action.undo`. Los nombres `memory.*` del brief son conceptuales (HTTP/CLI/eventos pueden usarlos). Sin aliases tool.
+
+| Tool | Risk | Auth | Notas |
+|---|---|---|---|
+| `obsidian.note.read` | L0 | Auto | Lectura local en scopes; **no** libera a Cursor |
+| `obsidian.note.open` | L1 | Auto | Abre nota vía URI builder tipado (UX) |
+
+Semántica reforzada:
+
+- `obsidian.search` → búsqueda local; snippets pueden alimentar un `ContextPack` bajo Policy.
+- `obsidian.note.propose` → crea `MemoryProposal` (no escribe).
+- `obsidian.note.upsert` → solo ejecuta un proposal confirmado; operaciones `create_note` \| `append_managed_section`.
+- `action.undo` → undo transversal; despacha a `MemoryUndoHandler` cuando el `action_id` es un MemoryCommit.
+
 ### 5.1 Tools diagnósticas de Fase 1 (fuera del cupo de 15)
 
 > **ADR-0002:** namespace `diagnostics.*` para desarrollo y pruebas. No cuentan en el cupo de producto. Deshabilitables por configuración en fases posteriores. Implementadas en Fase 1 junto con controles de sesión.
@@ -619,8 +635,9 @@ tasks:
 
 ### 6.11 `obsidian.search`
 
-**Descripción:** Busca en carpetas permitidas del vault.  
-**Risk:** L0
+**Descripción:** Busca en carpetas permitidas del vault Markdown (human memory).  
+**Risk:** L0  
+**Notas:** Domain: MemorySearch. No requiere Obsidian instalado. Resultados no se envían a Cursor hasta construir un `ContextPack`.
 
 **Input:**
 
@@ -628,15 +645,17 @@ tasks:
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["vault_id", "query"],
+  "required": ["query"],
   "properties": {
-    "vault_id": { "type": "string", "enum": ["jarvis-main"] },
     "query": { "type": "string", "minLength": 1, "maxLength": 200 },
-    "path_prefix": {
-      "type": "string",
-      "pattern": "^(Inbox|Projects|Areas|Decisions|Procedures|Meetings|Daily|Jarvis|Archive)(/.*)?$"
+    "scopes": {
+      "type": "array",
+      "items": { "type": "string", "pattern": "^(Inbox|Projects|Decisions|Procedures|Ideas|Summaries|Daily|Archive|Jarvis)(/.*)?$" }
     },
-    "limit": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 }
+    "note_types": { "type": "array", "items": { "type": "string" } },
+    "max_results": { "type": "integer", "minimum": 1, "maximum": 50, "default": 10 },
+    "max_snippet_chars": { "type": "integer", "minimum": 40, "maximum": 2000, "default": 400 },
+    "sensitivity_ceiling": { "type": "string", "enum": ["normal", "private", "restricted"], "default": "normal" }
   }
 }
 ```
@@ -645,9 +664,9 @@ tasks:
 
 ### 6.12 `obsidian.note.propose`
 
-**Descripción:** Genera una propuesta de nota (path + frontmatter + body) sin escribir. Puede usar Cursor internamente para redacción; si lo hace, registra invocación.  
+**Descripción:** Genera un `MemoryProposal` (create_note o append_managed_section) sin escribir.  
 **Risk:** L0  
-**Output:** propuesta + `requires_confirmation: true` para un futuro upsert
+**Output:** proposal_id + preview + `requires_confirmation` implícito para upsert L2.
 
 **Input:**
 
@@ -655,20 +674,60 @@ tasks:
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["vault_id", "note_type", "summary_seed"],
+  "required": ["operation", "summary_seed"],
   "properties": {
-    "vault_id": { "type": "string", "enum": ["jarvis-main"] },
-    "note_type": {
-      "type": "string",
-      "enum": ["decision", "risk", "procedure", "summary", "inbox_capture"]
-    },
-    "project_id": { "type": "string", "maxLength": 64 },
-    "summary_seed": { "type": "string", "maxLength": 8000 },
-    "sources": {
-      "type": "array",
-      "maxItems": 20,
-      "items": { "type": "string", "maxLength": 300 }
-    }
+    "operation": { "type": "string", "enum": ["create_note", "append_managed_section"] },
+    "note_type": { "type": "string", "enum": ["project", "decision", "procedure", "idea", "summary", "reference"] },
+    "title": { "type": "string", "maxLength": 200 },
+    "summary_seed": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "candidate_folder": { "type": "string", "maxLength": 256 },
+    "target_note_id": { "type": "string" },
+    "managed_block_id": { "type": "string", "maxLength": 64 },
+    "sensitivity": { "type": "string", "enum": ["normal", "private", "restricted"], "default": "normal" },
+    "source": { "type": "string", "enum": ["user_explicit", "jarvis_summary"], "default": "user_explicit" }
+  }
+}
+```
+
+---
+
+### 6.12a `obsidian.note.read` (Fase 5)
+
+**Descripción:** Lee metadatos y/o contenido de una nota **localmente** dentro de scopes autorizados.  
+**Risk:** L0  
+**Política:** L0 ≠ liberar a Cursor. La liberación requiere `ContextPack` / Policy aparte. `restricted` no devuelve body.
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["note_id"],
+  "properties": {
+    "note_id": { "type": "string" },
+    "include_body": { "type": "boolean", "default": false }
+  }
+}
+```
+
+---
+
+### 6.12b `obsidian.note.open` (Fase 5)
+
+**Descripción:** Abre una nota en Obsidian vía URI tipada construida por Jarvis (best-effort).  
+**Risk:** L1  
+**Notas:** Sin Obsidian → status tipado; la nota sigue existiendo en Markdown.
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["note_id"],
+  "properties": {
+    "note_id": { "type": "string" }
   }
 }
 ```
@@ -677,70 +736,26 @@ tasks:
 
 ### 6.13 `obsidian.note.upsert`
 
-**Descripción:** Crea o actualiza una nota en carpetas permitidas.  
+**Descripción:** Ejecuta un `MemoryProposal` previamente confirmado (commit atómico Markdown).  
 **Risk:** L2  
 **Auth:** verbal  
-**Undo:** `restore_snapshot`
+**Undo:** vía `action.undo` si el create/append es reversible
 
-**Input:**
+**Semántica Fase 5 (restringida):** NO acepta body libre ni path absoluto de Cursor. Solo:
 
 ```json
 {
   "type": "object",
   "additionalProperties": false,
-  "required": [
-    "vault_id",
-    "relative_path",
-    "mode",
-    "content",
-    "expected_hash"
-  ],
+  "required": ["proposal_id"],
   "properties": {
-    "vault_id": { "type": "string", "enum": ["jarvis-main"] },
-    "relative_path": {
-      "type": "string",
-      "pattern": "^(Inbox|Projects|Decisions|Procedures|Jarvis)/.+\\.md$"
-    },
-    "mode": {
-      "type": "string",
-      "enum": ["create", "replace-section", "append-section", "replace-file"]
-    },
-    "heading": { "type": "string", "maxLength": 200 },
-    "content": { "type": "string", "maxLength": 50000 },
-    "expected_hash": { "type": ["string", "null"] }
+    "proposal_id": { "type": "string" }
   }
 }
 ```
 
-**Reglas broker:**
-
-1. Normalizar y rechazar `..`, symlinks, junctions, escape de vault.
-2. Bloquear escritura bajo `.obsidian/`.
-3. `create` exige `expected_hash=null` y que el archivo no exista.
-4. Update exige hash actual == `expected_hash`.
-5. Escritura atómica temp→rename.
-6. Guardar snapshot para undo.
-
-**Challenge ejemplo:** `confirmo nota de riesgos`
-
-**Receipt (extracto):**
-
-```json
-{
-  "status": "completed",
-  "result": {
-    "path": "Projects/Somnus/Risks.md",
-    "previous_hash": "sha256:...",
-    "new_hash": "sha256:...",
-    "bytes_written": 1842
-  },
-  "undo": {
-    "available": true,
-    "strategy": "restore_snapshot",
-    "expiresAt": "2026-08-06T23:59:00-06:00"
-  }
-}
-```
+Operaciones internas permitidas: `create_note`, `append_managed_section`.  
+Rechaza: replace_entire_note, delete, rename, move, bulk_write, path fuera del vault, hash mismatch (`MEMORY_TARGET_CHANGED`).
 
 ---
 
@@ -780,9 +795,10 @@ tasks:
 
 ### 6.15 `action.undo`
 
-**Descripción:** Ejecuta la receta de undo de una acción previa.  
+**Descripción:** Ejecuta la receta de undo de una acción previa vía `ActionRegistry`.  
 **Risk:** L2  
-**Auth:** verbal
+**Auth:** verbal  
+**Notas Fase 5:** Para MemoryCommits despacha a `MemoryUndoHandler` (create delete_created_file / update restore snapshot). Sin `memory.undo` alias.
 
 **Input:**
 
@@ -888,3 +904,4 @@ PERMISSIONS, SECURITY_MODEL, ARCHITECTURE, MEMORY_POLICY, ACCEPTANCE_CRITERIA, P
 |---|---|
 | 2026-08-06 | Creación inicial Fase 0 |
 | 2026-08-07 | Extensión Fase 4: `window.active`, `audio.volume.get`, `ui.*` (ADR-0021) |
+| 2026-08-07 | Extensión Fase 5: `obsidian.note.read/open`; upsert restringido a proposals (ADR-0027) |

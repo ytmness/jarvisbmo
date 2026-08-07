@@ -55,6 +55,7 @@ Todas las herramientas L0 y L1 del catálogo MVP, dentro de allowlists:
 - `file.search`
 - `obsidian.search`
 - `obsidian.note.propose`
+- `obsidian.note.read`
 - `graphify.query`
 - `cursor.ask`
 - `ui.inspect`
@@ -67,6 +68,7 @@ Todas las herramientas L0 y L1 del catálogo MVP, dentro de allowlists:
 - `task.run_registered` (solo tasks marcadas L1)
 - `cursor.run.cancel`
 - Acciones UIA mutantes solo cuando `EffectiveRisk = L1` vía manifest revisado (`ui.invoke`/`ui.select`/`ui.toggle`/`ui.set_value` en fixtures inocuos)
+- `obsidian.note.open`
 
 Más controles de sesión: health/status y stop/cancel globales.
 
@@ -115,6 +117,8 @@ En el MVP: **no hay herramientas L3/L4 registradas**. Si el router detecta inten
 | `file.search` | L0 | Auto | — |
 | `obsidian.search` | L0 | Auto | — |
 | `obsidian.note.propose` | L0 | Auto | — |
+| `obsidian.note.read` | L0 | Auto | Lectura local; no libera a Cursor |
+| `obsidian.note.open` | L1 | Auto | URI tipada; best-effort |
 | `graphify.query` | L0 | Auto | — |
 | `cursor.ask` | L0 | Auto | — |
 | `ui.inspect` | L0 | Auto | — |
@@ -128,8 +132,8 @@ En el MVP: **no hay herramientas L3/L4 registradas**. Si el router detecta inten
 | `cursor.run.cancel` | L1 | Auto (siempre permitido) | — |
 | `ui.invoke` / `ui.set_value` / `ui.select` / `ui.toggle` | manifest** | Según EffectiveRisk | Postcondition del manifest |
 | `app.close_safe` | L2 | Verbal | No recupera docs no guardados; diálogo Save → detener |
-| `obsidian.note.upsert` | L2 | Verbal | Snapshot previo / rewrite |
-| `action.undo` | L2 | Verbal | Ejecuta receta; puede borrar creación propia |
+| `obsidian.note.upsert` | L2 | Verbal | Solo MemoryProposal confirmado; atomic write + hash |
+| `action.undo` | L2 | Verbal | Solo mutaciones Jarvis; puede borrar creación propia |
 
 \* Por defecto L1. Una task puede marcarse L2 en el registro (ej. reiniciar servicio de dev que tumba estado).  
 \*\* Default L2, floor L1, nunca L0. Sin manifest → DENY (ADR-0021).

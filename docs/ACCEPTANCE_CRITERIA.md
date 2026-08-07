@@ -190,6 +190,25 @@ Todos los F1-xx Pass (o Waive documentado no-security). F1-20…F1-30 no admiten
 
 ---
 
+## 8c. Fase 5 — Memory plane y Obsidian Markdown
+
+| ID | Criterio |
+|---|---|
+| F5-01 | Gate F4 cerrado; `windows_real` documentado |
+| F5-02 | Tool IDs `obsidian.*` + `action.undo`; sin aliases `memory.*` |
+| F5-03 | Vault fuera del repo; startup no crea; `memory-init` explícito |
+| F5-04 | MemoryBackend desacoplado; core no importa FS/CLI Obsidian |
+| F5-05 | Search local FTS5 derivado; sin embeddings/APIs |
+| F5-06 | Secret scanner + sensitivity; restricted nunca a Cursor |
+| F5-07 | ContextPack presupuesto + provenance; contenido untrusted |
+| F5-08 | Proposal → L2 → atomic write + hash; conflicto sin overwrite |
+| F5-09 | action.undo solo mutaciones Jarvis; sin delete general |
+| F5-10 | Markers `memory_real` / `obsidian_real` opt-in; default offline |
+| F5-11 | Voice guardar/recuperar/restricted/conflicto |
+| F5-12 | Graphify sin bypasses SDK→vault; delta vs 1051/2231 |
+
+---
+
 ## 9. Plan de pruebas mínimo (Fase 1)
 
 ### 9.1 Unitarias

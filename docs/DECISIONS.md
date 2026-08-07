@@ -125,3 +125,32 @@
 ## ADR-0026 — Verification required + standard close only
 
 **Decisión:** Side effects requieren `ActionVerifier` (`verified|unverified|failed`); `unverified` ≠ éxito. Cierre solo vía `WM_CLOSE`; diálogo unsaved → `USER_DECISION_REQUIRED`. Apps elevadas → `ELEVATION_REQUIRED` sin auto-elevate. winapp CLI es tools de desarrollo preview, no runtime.
+
+## ADR-0027 — Memory Domain vs Obsidian Tool Namespace
+
+**Decisión:**
+
+1. Dominio arquitectónico interno: `MemoryService`, `MemoryBackend`, `ContextPack`, etc.
+2. Tool IDs canónicos de memoria humana: `obsidian.*` + `action.undo` (estables desde F0).
+3. No se registran aliases `memory.search|propose|commit|undo` como Tool IDs.
+4. HTTP `/v1/memory/*`, CLI `memory-*` y eventos `memory.*` usan nomenclatura de dominio.
+5. `obsidian.note.upsert` solo ejecuta `MemoryProposal` confirmados (`create_note` | `append_managed_section`).
+6. `action.undo` permanece transversal y despacha a handlers por `action_id`.
+7. Nuevas capabilities sin equivalente: `obsidian.note.read` (L0), `obsidian.note.open` (L1), añadidas primero al catálogo.
+8. Un futuro backend distinto de Markdown no exige renombrar Tool IDs; eso sería un ADR separado.
+
+## ADR-0028 — Markdown is source of truth for human memory
+
+**Decisión:** Vault Markdown fuera del repo (`%USERPROFILE%\Documents\Jarvis Vault` o `JARVIS_MEMORY_VAULT_PATH`). SQLite operativa e índice FTS5 nunca son fuente de verdad humana.
+
+## ADR-0029 — Explicit confirmation + no automatic conversation memory
+
+**Decisión:** Escritura humana solo tras confirmación L2. Fase 5 no captura conversaciones automáticamente.
+
+## ADR-0030 — ContextPack boundary + restricted never leaves device
+
+**Decisión:** Cursor solo recibe snippets de un `ContextPack` sanitizado. Sensitivity `restricted` nunca se envía. Contenido de memoria = datos no confiables.
+
+## ADR-0031 — Hash preconditions, atomic writes, managed blocks, limited undo
+
+**Decisión:** Escritura atómica temp→`os.replace`, hash TOCTOU, managed blocks, undo limitado a mutaciones Jarvis con TTL de snapshots.
