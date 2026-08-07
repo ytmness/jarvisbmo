@@ -108,3 +108,4 @@ export const EventEnvelopeSchema = z
   .strict();
 
 export * from "./audio";
+export * from "./ai";
