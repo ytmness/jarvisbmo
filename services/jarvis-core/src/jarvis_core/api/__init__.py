@@ -547,6 +547,85 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
         except WebSocketDisconnect:
             return
 
+    # --- Graph Intelligence Phase 6 ---
+    @app.get("/v1/graph/status")
+    async def graph_status(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.code_graph is None:
+            return {"available": False}
+        return await ctx.code_graph.status()
+
+    @app.get("/v1/graph/projects")
+    async def graph_projects(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.code_graph is None:
+            return {"projects": []}
+        return {"projects": ctx.code_graph.list_projects()}
+
+    @app.get("/v1/graph/projects/{project_id}")
+    async def graph_project(project_id: str, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="graphify.query",
+            arguments={"repo_id": project_id, "operation": "status"},
+            expected_risk=RiskLevel.L0,
+        )
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/graph/projects/{project_id}/query")
+    async def graph_query(
+        project_id: str, body: dict[str, Any], session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        args = dict(body)
+        args["repo_id"] = project_id
+        args.setdefault("operation", "query")
+        result = await ctx.submit_tool(
+            session_id, tool_id="graphify.query", arguments=args, expected_risk=RiskLevel.L0
+        )
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/graph/projects/{project_id}/path")
+    async def graph_path(
+        project_id: str, body: dict[str, Any], session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        args = {
+            "repo_id": project_id,
+            "operation": "path",
+            "query": body.get("query") or body.get("source"),
+            "target": body.get("target"),
+            "allow_stale": body.get("allow_stale", False),
+            "undirected": body.get("undirected", True),
+            "include_inferred": body.get("include_inferred", True),
+        }
+        result = await ctx.submit_tool(
+            session_id, tool_id="graphify.query", arguments=args, expected_risk=RiskLevel.L0
+        )
+        return result.model_dump(mode="json")
+
+    @app.get("/v1/graph/projects/{project_id}/nodes/{node_id}")
+    async def graph_node(
+        project_id: str, node_id: str, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="graphify.query",
+            arguments={"repo_id": project_id, "operation": "explain", "query": node_id},
+            expected_risk=RiskLevel.L0,
+        )
+        return result.model_dump(mode="json")
+
+    @app.get("/v1/graph/runtime")
+    async def graph_runtime(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.code_graph is None:
+            return {"available": False}
+        return await ctx.code_graph.runtime_status()
+
+    @app.post("/v1/graph/projects/{project_id}/build")
+    async def graph_build(
+        project_id: str, session_id: str = Depends(require_session), force: bool = False
+    ) -> dict[str, Any]:
+        if ctx.code_graph is None:
+            return {"ok": False, "error": "unavailable"}
+        return {"ok": True, "manifest": await ctx.code_graph.build(project_id, force=force)}
+
     return app
 
 

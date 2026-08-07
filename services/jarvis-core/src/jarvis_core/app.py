@@ -54,6 +54,7 @@ class AppContext:
     risk_resolver: Any | None = None
     memory: Any | None = None
     action_registry: Any | None = None
+    code_graph: Any | None = None
 
     @classmethod
     def create(cls, root: Path | None = None, config: JarvisRuntimeConfig | None = None) -> AppContext:
@@ -84,6 +85,7 @@ class AppContext:
         audio_services = cls._build_audio_services(root)
         windows_service, risk_resolver, windows_registry = cls._build_windows(root, bus)
         memory_service, action_registry, memory_registry = cls._build_memory(root, bus)
+        code_graph_service, graph_registry = cls._build_code_graph(root, bus)
 
         from jarvis_core.windows_control.tools import merge_registries
 
@@ -91,6 +93,7 @@ class AppContext:
             build_diagnostic_registry(config),
             windows_registry,
             memory_registry,
+            graph_registry,
         )
 
         ctx = cls(
@@ -107,9 +110,37 @@ class AppContext:
             risk_resolver=risk_resolver,
             memory=memory_service,
             action_registry=action_registry,
+            code_graph=code_graph_service,
         )
         ctx.ai = ctx._build_ai()
         return ctx
+
+    @staticmethod
+    def _build_code_graph(root: Path, bus: InMemoryEventBus) -> tuple[Any, Any]:
+        from jarvis_core.code_graph.projects import ProjectRegistry
+        from jarvis_core.code_graph.service import CodeGraphService
+        from jarvis_core.code_graph.tools import build_graph_registry
+        from jarvis_graphify.fakes import FakeCodeGraphBackend
+
+        registry = ProjectRegistry.load(root)
+        mode = os.environ.get("JARVIS_GRAPH_MODE", "fake").lower()
+        service_holder: dict[str, Any] = {}
+
+        def resolve_project(project_id: str) -> dict[str, Any]:
+            svc: CodeGraphService = service_holder["service"]
+            return svc.resolve_project_info(project_id)
+
+        if mode == "graphify":
+            from jarvis_graphify.backend import GraphifyBackend
+
+            backend = GraphifyBackend(repo_root=root, resolve_project=resolve_project)
+        else:
+            backend = FakeCodeGraphBackend()
+
+        service = CodeGraphService(registry=registry, backend=backend, bus=bus)
+        service_holder["service"] = service
+        tools = build_graph_registry(service)
+        return service, tools
 
     @staticmethod
     def _build_memory(root: Path, bus: InMemoryEventBus) -> tuple[Any, Any, Any]:

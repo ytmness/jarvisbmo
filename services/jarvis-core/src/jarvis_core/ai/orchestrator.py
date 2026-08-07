@@ -73,8 +73,31 @@ class AiOrchestrator:
         profile_id: str = "general-assistant",
         model_override: ModelSelection | None = None,
         context_pack: Any | None = None,
+        graph_context_pack: Any | None = None,
+        project_id: str | None = None,
+        code_graph: Any | None = None,
     ) -> dict[str, Any]:
         profile = get_profile(profile_id)
+        # Graph context is automatic only for developer-assistant (+ explicit project).
+        if (
+            graph_context_pack is None
+            and code_graph is not None
+            and profile_id == "developer-assistant"
+            and project_id
+        ):
+            from jarvis_graph_contracts.models import GraphOperation, GraphQuery
+
+            try:
+                graph_context_pack = await code_graph.build_context_pack(
+                    GraphQuery(
+                        project_id=project_id,
+                        operation=GraphOperation.QUERY,
+                        query=prompt[:500],
+                        allow_stale=True,
+                    )
+                )
+            except Exception:
+                graph_context_pack = None
         execution_id = new_id("exe")
         request_id = new_id("req")
         selection = self.catalog.resolve(model_override or profile.model_policy)
@@ -106,6 +129,7 @@ class AiOrchestrator:
         self._ensure_workspace(profile.profile_id, workspace)
         queue = self.adapter.subscribe_execution(execution_id)
 
+        composed = self._compose_prompt(prompt, context_pack, graph_context_pack)
         await self.adapter.send(
             {
                 "type": "agent.create",
@@ -125,7 +149,7 @@ class AiOrchestrator:
             {
                 "type": "run.send",
                 "execution_id": execution_id,
-                "prompt": self._compose_prompt(prompt, context_pack),
+                "prompt": composed,
                 "timeout_ms": profile.timeout_policy.run_timeout_ms,
                 "first_token_timeout_ms": profile.timeout_policy.first_token_timeout_ms,
             }
@@ -288,17 +312,36 @@ class AiOrchestrator:
             "provider_run_id": record.provider_run_id,
         }
 
-    def _compose_prompt(self, prompt: str, context_pack: Any | None) -> str:
-        if context_pack is None:
-            return prompt
-        from jarvis_core.memory.context import MemoryContextBuilder
-        from jarvis_memory_contracts.models import ContextPack
+    def _compose_prompt(
+        self,
+        prompt: str,
+        context_pack: Any | None = None,
+        graph_context_pack: Any | None = None,
+    ) -> str:
+        parts = [prompt]
+        if context_pack is not None:
+            from jarvis_core.memory.context import MemoryContextBuilder
+            from jarvis_memory_contracts.models import ContextPack
 
-        pack = context_pack if isinstance(context_pack, ContextPack) else ContextPack.model_validate(context_pack)
-        if not pack.snippets:
-            return prompt
-        block = MemoryContextBuilder.format_untrusted_block(pack)
-        return f"{prompt}\n\n{block}"
+            pack = (
+                context_pack
+                if isinstance(context_pack, ContextPack)
+                else ContextPack.model_validate(context_pack)
+            )
+            if pack.snippets:
+                parts.append(MemoryContextBuilder.format_untrusted_block(pack))
+        if graph_context_pack is not None:
+            from jarvis_core.code_graph.context import GraphContextBuilder
+            from jarvis_graph_contracts.models import GraphContextPack
+
+            gpack = (
+                graph_context_pack
+                if isinstance(graph_context_pack, GraphContextPack)
+                else GraphContextPack.model_validate(graph_context_pack)
+            )
+            if gpack.nodes or gpack.relationships:
+                parts.append(GraphContextBuilder.format_untrusted_block(gpack))
+        return "\n\n".join(parts)
 
     async def cancel(self, execution_id: str) -> dict[str, Any]:
         await self.adapter.send({"type": "run.cancel", "execution_id": execution_id})

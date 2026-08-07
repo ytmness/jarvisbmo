@@ -97,6 +97,21 @@ AUDIT_EVENT_ALLOWLIST = frozenset(
         "memory.context.created",
         "memory.context.released",
         "memory.context.redacted",
+        "graph.project.registered",
+        "graph.artifact.build.started",
+        "graph.artifact.build.completed",
+        "graph.artifact.build.failed",
+        "graph.artifact.activated",
+        "graph.freshness.changed",
+        "graph.query.started",
+        "graph.query.completed",
+        "graph.query.failed",
+        "graph.path.completed",
+        "graph.context.created",
+        "graph.context.released",
+        "graph.source.requested",
+        "graph.source.released",
+        "graph.source.redacted",
     }
 )
 
@@ -138,6 +153,13 @@ DROP_KEYS = frozenset(
         "context_pack",
         "proposed_content",
         "summary_seed",
+        "edges",
+        "relationships",
+        "source_text",
+        "source_references",
+        "graph",
+        "matched_nodes",
+        "matched_edges",
     }
 )
 

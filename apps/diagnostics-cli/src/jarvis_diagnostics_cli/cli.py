@@ -184,6 +184,26 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("memory-index-rebuild")
     sub.add_parser("obsidian-status")
 
+    sub.add_parser("graph-status")
+    sub.add_parser("graph-projects")
+    sub.add_parser("graph-runtime-status")
+    p_gb = sub.add_parser("graph-build")
+    p_gb.add_argument("project_id")
+    p_gu = sub.add_parser("graph-update")
+    p_gu.add_argument("project_id")
+    p_gv = sub.add_parser("graph-verify")
+    p_gv.add_argument("project_id")
+    p_gq = sub.add_parser("graph-query")
+    p_gq.add_argument("project_id")
+    p_gq.add_argument("query")
+    p_ge = sub.add_parser("graph-explain")
+    p_ge.add_argument("project_id")
+    p_ge.add_argument("node")
+    p_gp = sub.add_parser("graph-path")
+    p_gp.add_argument("project_id")
+    p_gp.add_argument("source")
+    p_gp.add_argument("target")
+
     args = parser.parse_args(argv)
     client = DiagClient(args.base)
 
@@ -368,6 +388,62 @@ def main(argv: list[str] | None = None) -> None:
             print(json.dumps(client._post("/v1/memory/index/rebuild", {}), indent=2))
         elif args.cmd == "obsidian-status":
             print(json.dumps(client._get("/v1/obsidian/status"), indent=2))
+        elif args.cmd == "graph-status":
+            print(json.dumps(client._get("/v1/graph/status"), indent=2))
+        elif args.cmd == "graph-projects":
+            print(json.dumps(client._get("/v1/graph/projects"), indent=2))
+        elif args.cmd == "graph-runtime-status":
+            print(json.dumps(client._get("/v1/graph/runtime"), indent=2))
+        elif args.cmd == "graph-build":
+            print(
+                json.dumps(
+                    client._post(f"/v1/graph/projects/{args.project_id}/build", {}, timeout=900.0),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "graph-update":
+            print(
+                json.dumps(
+                    client._post(
+                        f"/v1/graph/projects/{args.project_id}/build",
+                        {},
+                        timeout=900.0,
+                    ),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "graph-verify":
+            print(json.dumps(client._get(f"/v1/graph/projects/{args.project_id}"), indent=2))
+        elif args.cmd == "graph-query":
+            print(
+                json.dumps(
+                    client._post(
+                        f"/v1/graph/projects/{args.project_id}/query",
+                        {"operation": "query", "query": args.query},
+                    ),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "graph-explain":
+            print(
+                json.dumps(
+                    client._post(
+                        f"/v1/graph/projects/{args.project_id}/query",
+                        {"operation": "explain", "query": args.node},
+                    ),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "graph-path":
+            print(
+                json.dumps(
+                    client._post(
+                        f"/v1/graph/projects/{args.project_id}/path",
+                        {"query": args.source, "target": args.target},
+                    ),
+                    indent=2,
+                )
+            )
     except httpx.HTTPError as exc:
         print(json.dumps({"error": "http_error", "message": str(exc)}), file=sys.stderr)
         raise SystemExit(1) from exc
