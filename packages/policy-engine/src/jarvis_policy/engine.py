@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+from jarvis_contracts.config import ConfirmationTtlConfig
 from jarvis_contracts.enums import AssistantState, PolicyVerdict, RiskLevel
 from jarvis_contracts.hashing import argument_hash
 from jarvis_contracts.models import PolicyDecision, ToolRequest
@@ -21,13 +22,20 @@ class PolicyContext:
     local_user: str = "local"
     tool_registry_risk: dict[str, RiskLevel] = field(default_factory=dict)
     rate_limit_per_minute: int = 120
+    confirmation_channel: str = "visual"  # visual | voice
 
 
 @dataclass
 class PolicyEngine:
     confirmations: ConfirmationStore = field(default_factory=ConfirmationStore)
+    ttl: ConfirmationTtlConfig = field(default_factory=ConfirmationTtlConfig)
     _idempotency: dict[str, str] = field(default_factory=dict)
     _hits: dict[str, deque[datetime]] = field(default_factory=lambda: defaultdict(deque))
+
+    def ttl_for_channel(self, channel: str) -> int:
+        if channel == "voice":
+            return self.ttl.voice_confirmation_ttl_seconds
+        return self.ttl.visual_confirmation_ttl_seconds
 
     def evaluate(self, request: ToolRequest, context: PolicyContext) -> PolicyDecision:
         registered = context.tool_registry_risk.get(request.tool_id)
@@ -103,7 +111,11 @@ class PolicyEngine:
             )
 
         # L2 — confirmation required unless valid unused confirmation binding is attached.
-        challenge = f"confirmo {request.tool_id.replace('.', ' ')}"
+        if context.confirmation_channel == "voice" and request.tool_id == "diagnostics.require_confirmation":
+            challenge = "confirmar"
+        else:
+            challenge = f"confirmo {request.tool_id.replace('.', ' ')}"
+        ttl_seconds = self.ttl_for_channel(context.confirmation_channel)
         if request.confirmation is None:
             return PolicyDecision(
                 decision=PolicyVerdict.REQUIRE_CONFIRMATION,
@@ -111,7 +123,7 @@ class PolicyEngine:
                 rule_id="l2_requires_confirmation",
                 reason="L2 modification requires contextual confirmation",
                 requires_confirmation=True,
-                confirmation_ttl_seconds=self.confirmations.default_ttl_seconds,
+                confirmation_ttl_seconds=ttl_seconds,
                 allowed_capabilities=[],
                 denied_capabilities=[],
                 challenge=challenge,
