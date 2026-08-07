@@ -74,6 +74,11 @@ class PolicyDecision(BaseModel):
     allowed_capabilities: list[str] = Field(default_factory=list)
     denied_capabilities: list[str] = Field(default_factory=list)
     challenge: str | None = None
+    base_tool_risk: RiskLevel | None = None
+    manifest_risk: RiskLevel | None = None
+    effective_risk: RiskLevel | None = None
+    manifest_id: str | None = None
+    manifest_version: int | None = None
 
 
 class EventEnvelope(BaseModel):

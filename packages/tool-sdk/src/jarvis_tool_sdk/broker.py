@@ -28,12 +28,14 @@ class ToolBroker:
         bus: EventBus,
         state_machine: StateMachine,
         audit_sink: Any | None = None,
+        risk_resolver: Any | None = None,
     ) -> None:
         self.registry = registry
         self.policy = policy
         self.bus = bus
         self.state_machine = state_machine
         self.audit_sink = audit_sink
+        self.risk_resolver = risk_resolver
         self._last_policy_by_action: dict[str, Any] = {}
 
     async def execute(
@@ -65,6 +67,16 @@ class ToolBroker:
             state=self.state_machine.state,
             tool_registry_risk=self.registry.risk_map(),
         )
+        if self.risk_resolver is not None:
+            resolution = self.risk_resolver.resolve(
+                request.tool_id, request.arguments, registration.risk
+            )
+            context.base_tool_risk = resolution.base_tool_risk
+            context.manifest_risk = resolution.manifest_risk
+            context.effective_risk = resolution.effective_risk
+            context.manifest_id = resolution.manifest_id
+            context.manifest_version = resolution.manifest_version
+            context.resolution_denial = resolution.denial_rule_id
         decision = self.policy.evaluate(request, context)
         self._last_policy_by_action[request.action_id] = decision
         await self._emit(
@@ -215,12 +227,31 @@ class ToolBroker:
         await self._emit("tool.started", request, {"tool_id": request.tool_id})
         try:
             timeout_s = max(0.01, request.deadline_ms / 1000.0)
-            payload = await asyncio.wait_for(registration.handler(request.arguments), timeout=timeout_s)
+            call_args = dict(request.arguments)
+            call_args["_action_id"] = request.action_id
+            payload = await asyncio.wait_for(registration.handler(call_args), timeout=timeout_s)
+            status = ToolResultStatus.COMPLETED
+            error_code = None
+            error_message = None
+            if isinstance(payload, dict):
+                if payload.get("verification") in {"unverified", "failed"} or payload.get("error_code"):
+                    if payload.get("verification") == "failed" or (
+                        payload.get("error_code") and not payload.get("window_id") and payload.get("verification") != "verified"
+                    ):
+                        # Soft partial when side effect may have occurred but unverified
+                        if payload.get("verification") == "unverified" or payload.get("receipt"):
+                            status = ToolResultStatus.PARTIAL
+                            error_code = payload.get("error_code") or "ACTION_UNVERIFIED"
+                            error_message = "Action verification did not confirm success"
+                        elif payload.get("error_code") and not payload.get("receipt"):
+                            raise RuntimeError(str(payload.get("error_code")))
             result = self._result(
                 request,
                 started,
-                ToolResultStatus.COMPLETED,
+                status,
                 body=payload,
+                error_code=error_code,
+                error_message=error_message,
                 policy_rule_id=decision.rule_id,
                 policy_reason=decision.reason,
             )

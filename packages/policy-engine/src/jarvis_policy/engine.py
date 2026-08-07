@@ -23,6 +23,12 @@ class PolicyContext:
     tool_registry_risk: dict[str, RiskLevel] = field(default_factory=dict)
     rate_limit_per_minute: int = 120
     confirmation_channel: str = "visual"  # visual | voice
+    base_tool_risk: RiskLevel | None = None
+    manifest_risk: RiskLevel | None = None
+    effective_risk: RiskLevel | None = None
+    manifest_id: str | None = None
+    manifest_version: int | None = None
+    resolution_denial: str | None = None
 
 
 @dataclass
@@ -50,8 +56,23 @@ class PolicyEngine:
 
         # Registry risk always wins over model/requester declaration.
         risk = registered
+        if context.effective_risk is not None:
+            risk = context.effective_risk
+        if context.resolution_denial:
+            return PolicyDecision(
+                decision=PolicyVerdict.DENY,
+                risk_level=registered,
+                rule_id=context.resolution_denial,
+                reason=f"Manifest/policy resolution denied: {context.resolution_denial}",
+                denied_capabilities=[request.tool_id],
+                base_tool_risk=context.base_tool_risk or registered,
+                manifest_risk=context.manifest_risk,
+                effective_risk=None,
+                manifest_id=context.manifest_id,
+                manifest_version=context.manifest_version,
+            )
         if request.expected_risk != risk:
-            # Downgrade trust but continue with registry risk.
+            # Downgrade trust but continue with registry/effective risk.
             pass
 
         if risk == RiskLevel.L3 or risk == RiskLevel.L4:
@@ -108,6 +129,11 @@ class PolicyEngine:
                 rule_id=f"auto_{risk.value.lower()}",
                 reason=f"{risk.value} tools execute automatically within allowlists",
                 allowed_capabilities=[request.tool_id],
+                base_tool_risk=context.base_tool_risk or registered,
+                manifest_risk=context.manifest_risk,
+                effective_risk=risk,
+                manifest_id=context.manifest_id,
+                manifest_version=context.manifest_version,
             )
 
         # L2 — confirmation required unless valid unused confirmation binding is attached.
@@ -127,6 +153,11 @@ class PolicyEngine:
                 allowed_capabilities=[],
                 denied_capabilities=[],
                 challenge=challenge,
+                base_tool_risk=context.base_tool_risk or registered,
+                manifest_risk=context.manifest_risk,
+                effective_risk=risk,
+                manifest_id=context.manifest_id,
+                manifest_version=context.manifest_version,
             )
 
         if request.confirmation.argument_hash != argument_hash(request.arguments):
