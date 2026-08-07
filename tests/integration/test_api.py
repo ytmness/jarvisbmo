@@ -14,6 +14,27 @@ from jarvis_policy.engine import PolicyEngine
 from jarvis_tool_sdk.diagnostics import build_diagnostic_registry
 
 
+def _fake_audio(tmp_path: Path) -> dict:
+    from jarvis_audio.fakes import (
+        EnergyVad,
+        FakeCapture,
+        FakeDeviceEnumerator,
+        FakeModelManager,
+        FakeSpeech,
+        FakeTranscriber,
+    )
+
+    return {
+        "devices": FakeDeviceEnumerator(),
+        "capture": FakeCapture(),
+        "vad": EnergyVad(),
+        "transcriber": FakeTranscriber(),
+        "speech": FakeSpeech(),
+        "models": FakeModelManager(root=tmp_path / "data" / "models" / "whisper"),
+        "mode": "fake",
+    }
+
+
 def _ctx(tmp_path: Path) -> AppContext:
     (tmp_path / "data" / "database").mkdir(parents=True)
     (tmp_path / "data" / "logs").mkdir(parents=True)
@@ -28,6 +49,7 @@ def _ctx(tmp_path: Path) -> AppContext:
         registry=build_diagnostic_registry(),
         audit=AuditSink(db, redact),
         logger=configure_logging(tmp_path / "data" / "logs"),
+        audio_services=_fake_audio(tmp_path),
     )
     bus.subscribe(None, lambda e: db.record_audit_event(e, redact(e.payload)))
     return ctx

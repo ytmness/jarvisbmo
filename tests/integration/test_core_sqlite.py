@@ -13,7 +13,14 @@ def ctx(tmp_path: Path) -> AppContext:
     # Redirect data into tmp by monkeypatching create paths via manual construction
     (tmp_path / "data" / "database").mkdir(parents=True)
     (tmp_path / "data" / "logs").mkdir(parents=True)
-    # Build using real create but swap db path by creating AppContext manually
+    from jarvis_audio.fakes import (
+        EnergyVad,
+        FakeCapture,
+        FakeDeviceEnumerator,
+        FakeModelManager,
+        FakeSpeech,
+        FakeTranscriber,
+    )
     from jarvis_core.logging import configure_logging, redact
     from jarvis_core.persistence import AuditSink, Database
     from jarvis_events.bus import InMemoryEventBus
@@ -27,6 +34,15 @@ def ctx(tmp_path: Path) -> AppContext:
     registry = build_diagnostic_registry()
     audit = AuditSink(db, redact)
     bus.subscribe(None, lambda e: db.record_audit_event(e, redact(e.payload)))
+    audio_services = {
+        "devices": FakeDeviceEnumerator(),
+        "capture": FakeCapture(),
+        "vad": EnergyVad(),
+        "transcriber": FakeTranscriber(),
+        "speech": FakeSpeech(),
+        "models": FakeModelManager(root=tmp_path / "data" / "models" / "whisper"),
+        "mode": "fake",
+    }
     context = AppContext(
         root=tmp_path,
         db=db,
@@ -35,6 +51,7 @@ def ctx(tmp_path: Path) -> AppContext:
         registry=registry,
         audit=audit,
         logger=configure_logging(tmp_path / "data" / "logs"),
+        audio_services=audio_services,
     )
     return context
 
