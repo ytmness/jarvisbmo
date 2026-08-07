@@ -13,6 +13,7 @@ members = [
     "jarvis-core",
     "jarvis-diagnostics-cli",
     "jarvis-events",
+    "jarvis-graph-contracts",
     "jarvis-graphify-integration",
     "jarvis-memory-contracts",
     "jarvis-obsidian",
@@ -526,6 +527,7 @@ dependencies = [
     { name = "jarvis-core" },
     { name = "jarvis-diagnostics-cli" },
     { name = "jarvis-events" },
+    { name = "jarvis-graph-contracts" },
     { name = "jarvis-graphify-integration" },
     { name = "jarvis-memory-contracts" },
     { name = "jarvis-obsidian" },
@@ -554,6 +556,7 @@ requires-dist = [
     { name = "jarvis-core", editable = "services/jarvis-core" },
     { name = "jarvis-diagnostics-cli", editable = "apps/diagnostics-cli" },
     { name = "jarvis-events", editable = "packages/event-models" },
+    { name = "jarvis-graph-contracts", editable = "packages/graph-contracts" },
     { name = "jarvis-graphify-integration", editable = "integrations/graphify" },
     { name = "jarvis-memory-contracts", editable = "packages/memory-contracts" },
     { name = "jarvis-obsidian", editable = "integrations/obsidian" },
@@ -676,6 +679,8 @@ dependencies = [
     { name = "jarvis-audio-contracts" },
     { name = "jarvis-contracts" },
     { name = "jarvis-events" },
+    { name = "jarvis-graph-contracts" },
+    { name = "jarvis-graphify-integration" },
     { name = "jarvis-memory-contracts" },
     { name = "jarvis-obsidian" },
     { name = "jarvis-policy" },
@@ -684,6 +689,7 @@ dependencies = [
     { name = "jarvis-windows" },
     { name = "jarvis-windows-contracts" },
     { name = "pydantic" },
+    { name = "pyyaml" },
     { name = "uvicorn", extra = ["standard"] },
 ]
 
@@ -695,6 +701,8 @@ requires-dist = [
     { name = "jarvis-audio-contracts", editable = "packages/audio-contracts" },
     { name = "jarvis-contracts", editable = "packages/contracts" },
     { name = "jarvis-events", editable = "packages/event-models" },
+    { name = "jarvis-graph-contracts", editable = "packages/graph-contracts" },
+    { name = "jarvis-graphify-integration", editable = "integrations/graphify" },
     { name = "jarvis-memory-contracts", editable = "packages/memory-contracts" },
     { name = "jarvis-obsidian", editable = "integrations/obsidian" },
     { name = "jarvis-policy", editable = "packages/policy-engine" },
@@ -703,6 +711,7 @@ requires-dist = [
     { name = "jarvis-windows", editable = "integrations/windows" },
     { name = "jarvis-windows-contracts", editable = "packages/windows-contracts" },
     { name = "pydantic", specifier = ">=2.8" },
+    { name = "pyyaml", specifier = ">=6.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
 ]
 
@@ -737,9 +746,34 @@ requires-dist = [
 ]
 
 [[package]]
+name = "jarvis-graph-contracts"
+version = "0.6.0"
+source = { editable = "packages/graph-contracts" }
+dependencies = [
+    { name = "jarvis-contracts" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jarvis-contracts", editable = "packages/contracts" },
+    { name = "pydantic", specifier = ">=2.8" },
+]
+
+[[package]]
 name = "jarvis-graphify-integration"
-version = "0.1.0"
+version = "0.6.0"
 source = { editable = "integrations/graphify" }
+dependencies = [
+    { name = "jarvis-contracts" },
+    { name = "jarvis-graph-contracts" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jarvis-contracts", editable = "packages/contracts" },
+    { name = "jarvis-graph-contracts", editable = "packages/graph-contracts" },
+]
 
 [[package]]
 name = "jarvis-memory-contracts"

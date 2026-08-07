@@ -1,7 +1,7 @@
 [project]
 name = "jarvis"
 version = "0.1.0"
-description = "Jarvis local assistant core — Phase 5"
+description = "Jarvis local assistant core — Phase 6"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -14,6 +14,7 @@ dependencies = [
   "jarvis-ai-contracts",
   "jarvis-windows-contracts",
   "jarvis-memory-contracts",
+  "jarvis-graph-contracts",
   "jarvis-audio",
   "jarvis-audio-backends",
   "jarvis-core",
@@ -30,6 +31,7 @@ members = [
   "packages/ai-contracts",
   "packages/windows-contracts",
   "packages/memory-contracts",
+  "packages/graph-contracts",
   "packages/event-models",
   "packages/state-machine",
   "packages/policy-engine",
@@ -49,6 +51,7 @@ jarvis-audio-contracts = { workspace = true }
 jarvis-ai-contracts = { workspace = true }
 jarvis-windows-contracts = { workspace = true }
 jarvis-memory-contracts = { workspace = true }
+jarvis-graph-contracts = { workspace = true }
 jarvis-events = { workspace = true }
 jarvis-state = { workspace = true }
 jarvis-policy = { workspace = true }
@@ -82,5 +85,6 @@ markers = [
   "windows_real: tests that drive real Windows UIA/audio (deselected by default)",
   "memory_real: tests that use a temporary real Markdown vault (deselected by default)",
   "obsidian_real: tests that require Obsidian installed (deselected by default)",
+  "graphify_real: tests that execute the isolated Graphify runtime (deselected by default)",
 ]
-addopts = "-m \"not hardware and not cursor_real and not windows_real and not memory_real and not obsidian_real\""
+addopts = "-m \"not hardware and not cursor_real and not windows_real and not memory_real and not obsidian_real and not graphify_real\""
