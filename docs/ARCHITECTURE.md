@@ -312,7 +312,9 @@ Escucha: `127.0.0.1` únicamente (o named pipe equivalente). Auth: token de sesi
 | `POST /v1/obsidian/search` | Buscar notas | L0 |
 | `POST /v1/obsidian/notes:propose` | Proponer nota | L0 |
 | `PUT /v1/obsidian/notes/{path}` | Escribir nota | L2 |
-| `POST /v1/graphify/query` | Consultar grafo | L0 |
+| `POST /v1/graph/projects/{project_id}/query` | Consultar grafo registrado | L0 |
+| `POST /v1/graph/projects/{project_id}/path` | Camino entre nodos | L0 |
+| `GET /v1/graph/status` | Estado de grafos / runtime | L0 |
 | `POST /v1/cursor/runs` | Crear run | L0–L2 |
 | `GET /v1/cursor/runs/{id}` | Estado | L0 |
 | `DELETE /v1/cursor/runs/{id}` | Cancelar | Siempre |
@@ -383,11 +385,15 @@ Modo: SQLite + WAL. Una escritura dominante (core). Sin servidor externo en Fase
 - Nunca tocar `.obsidian/**`.
 - REST/MCP: Fase 2 opcional detrás de proxy.
 
-### 15.3 Graphify
+### 15.3 Graphify / CodeGraph
 
-- Índice por `repo_id` en directorio de datos local (bajo `data/graphs/<repo_id>/`, gitignored).
-- Consultas: `query` | `path` | `explain`.
-- MVP: consultar si existe; construir bajo demanda puede ser L1 manual.
+- Índice derivado por `project_id` en `data/runtime/graphs/<project_id>/` (gitignored).
+- Tool canónica: `graphify.query` (`repo_id` == `project_id`).
+- Runtime Graphify aislado: `data/runtime/tools/graphify` pin `graphifyy==0.9.34`.
+- Consultas: `query` | `path` | `explain` | `neighbors` | `dependents` | `status` vía `GraphJsonReader`.
+- Build/update administrativo (`extract --code-only --out`), no tool Cursor.
+- Separado del Memory Plane (sin Graphify→Obsidian).
+- Ver `GRAPH_INTELLIGENCE_ARCHITECTURE.md` y `GRAPHIFY_RUNTIME.md`.
 - Fase 2: watch/hooks commit/checkout.
 
 ### 15.4 Windows (Fase 4)

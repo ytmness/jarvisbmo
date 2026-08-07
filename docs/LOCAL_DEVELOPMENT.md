@@ -10,7 +10,8 @@
 | npm | 11.6.2 |
 | uv | 0.11.29 |
 | CPython (proyecto) | 3.12.13 (gestionado por uv → `.venv`) |
-| Graphify | 0.9.20 |
+| Graphify (developer global) | 0.9.20 |
+| Graphify (Jarvis runtime pin) | 0.9.34 (`data/runtime/tools/graphify`) |
 | FFmpeg | disponible |
 
 Python del sistema / alias de Microsoft Store **no** se usa. El intérprete del proyecto es `.venv\Scripts\python.exe`.
@@ -103,6 +104,22 @@ $env:JARVIS_MEMORY_MODE = "fake"       # default en tests
 ```
 
 Ver `MEMORY_TESTING.md` y `PHASE_5_IMPLEMENTATION.md`.
+
+## Code graph / Graphify (Fase 6)
+
+```powershell
+# Install isolated runtime (does NOT touch global Graphify)
+pwsh -File scripts/install-graphify-runtime.ps1
+
+$env:JARVIS_GRAPH_MODE = "fake"        # default tests
+# $env:JARVIS_GRAPH_MODE = "graphify"  # real isolated runtime
+# jarvis-diag graph-runtime-status
+# jarvis-diag graph-build jarvis
+# jarvis-diag graph-query jarvis "ToolBroker"
+# pytest -m graphify_real
+```
+
+Ver `GRAPHIFY_RUNTIME.md`, `GRAPH_TESTING.md` y `PHASE_6_IMPLEMENTATION.md`.
 
 CLI:
 

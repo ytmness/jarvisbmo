@@ -12,7 +12,11 @@ Jarvis no es un chatbot con acceso libre al teclado y al mouse. Es una plataform
 
 **Fase 5 — Memory Plane.** Vault Markdown fuera del repo, `MemoryBackend`, FTS5 local, ContextPack, proposals/commits atómicos bajo `obsidian.*` + `action.undo`. Obsidian opcional.
 
-Ver [docs/PHASE_3_IMPLEMENTATION.md](docs/PHASE_3_IMPLEMENTATION.md) y [docs/CURSOR_SDK_ARCHITECTURE.md](docs/CURSOR_SDK_ARCHITECTURE.md).
+**Fase 6 — Graph Intelligence Plane.** Graphify aislado (`graphifyy==0.9.34`), `CodeGraphService`, `GraphContextPack`, `ProjectRegistry`, source snippets acotados. Tool canónica `graphify.query`.
+
+Ver [docs/PHASE_6_IMPLEMENTATION.md](docs/PHASE_6_IMPLEMENTATION.md) y [docs/GRAPH_INTELLIGENCE_ARCHITECTURE.md](docs/GRAPH_INTELLIGENCE_ARCHITECTURE.md).
+
+Ver también [docs/PHASE_3_IMPLEMENTATION.md](docs/PHASE_3_IMPLEMENTATION.md) y [docs/CURSOR_SDK_ARCHITECTURE.md](docs/CURSOR_SDK_ARCHITECTURE.md).
 
 Fase 2 (voz local) permanece operativa.
 
@@ -31,6 +35,9 @@ Fase 2 (voz local) permanece operativa.
 | [docs/PHASE_3_IMPLEMENTATION.md](docs/PHASE_3_IMPLEMENTATION.md) | Implementación Fase 3 |
 | [docs/PHASE_4_IMPLEMENTATION.md](docs/PHASE_4_IMPLEMENTATION.md) | Implementación Fase 4 |
 | [docs/PHASE_5_IMPLEMENTATION.md](docs/PHASE_5_IMPLEMENTATION.md) | Implementación Fase 5 |
+| [docs/PHASE_6_IMPLEMENTATION.md](docs/PHASE_6_IMPLEMENTATION.md) | Implementación Fase 6 |
+| [docs/GRAPH_INTELLIGENCE_ARCHITECTURE.md](docs/GRAPH_INTELLIGENCE_ARCHITECTURE.md) | Plano de grafo de código |
+| [docs/GRAPHIFY_RUNTIME.md](docs/GRAPHIFY_RUNTIME.md) | Runtime Graphify aislado |
 | [docs/MEMORY_ARCHITECTURE.md](docs/MEMORY_ARCHITECTURE.md) | Plano de memoria humana |
 | [docs/WINDOWS_AUTOMATION_ARCHITECTURE.md](docs/WINDOWS_AUTOMATION_ARCHITECTURE.md) | Control plane Windows |
 | [docs/CURSOR_SDK_ARCHITECTURE.md](docs/CURSOR_SDK_ARCHITECTURE.md) | SDK y fronteras |
