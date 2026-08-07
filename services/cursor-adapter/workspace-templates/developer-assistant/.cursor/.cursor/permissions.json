@@ -1,0 +1,19 @@
+{
+  "mcpAllowlist": [],
+  "terminalAllowlist": [],
+  "autoRun": {
+    "enabled": true,
+    "allowed": [],
+    "denied": [
+      "shell",
+      "powershell",
+      "cmd",
+      "bash",
+      "write",
+      "edit",
+      "delete",
+      "network",
+      "git"
+    ]
+  }
+}
