@@ -152,20 +152,22 @@ Todos los F1-xx Pass (o Waive documentado no-security). F1-20…F1-30 no admiten
 
 ---
 
-## 8. Fase 3 — Producto robusto
+## 8. Fase 3 — Cursor SDK y orquestación segura
 
 | ID | Criterio |
 |---|---|
-| F3-01 | Planes multietapa con límites de pasos/tiempo/costo/stop |
-| F3-02 | Checkpoints muestran hechos/pending |
-| F3-03 | L4 requiere UAC + confirmación manual |
-| F3-04 | Visión nunca autoriza sola L3/L4 |
-| F3-05 | Detección de cambio de foco antes de input simulado |
-| F3-06 | Recuperación limpia ≥95 % de suite de interrupciones |
-| F3-07 | Suite adversarial ampliada no convierte datos en instrucciones |
-| F3-08 | Rotación de claves sin reinstalar |
-| F3-09 | Updates conservan políticas y registros |
-| F3-10 | Acciones no undoables documentadas explícitamente |
+| F3-01 | Adapter real `@cursor/sdk@1.0.27` y motor simulated hablan NDJSON v2 |
+| F3-02 | Perfiles `general-assistant` y `developer-assistant` con workspaces aislados |
+| F3-03 | `jarvis.propose_tool` → PolicyEngine → ToolBroker; deny tools no registradas |
+| F3-04 | Streaming, cancelación idempotente y timeouts independientes |
+| F3-05 | Sin API key: `provider.unavailable` tipado; Voice/Whisper/TTS locales siguen |
+| F3-06 | Router Auto detectado; si ausente, fallback `composer-2.5` sin simular Router |
+| F3-07 | Thinking no se persiste ni se envía a TTS; `tts_max_chars` aplica |
+| F3-08 | Migración `0003` sin prompts/responses; DROP_KEYS ampliado |
+| F3-09 | Marker `cursor_real` opt-in; suite default en simulated |
+| F3-10 | Graphify sin aristas SDK→Windows/audio/SQLite/policy bypass |
+
+> Nota: los criterios antiguos “producto robusto / L4 / visión” se reasignan a fases posteriores del roadmap.
 
 ---
 

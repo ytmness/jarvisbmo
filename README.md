@@ -6,9 +6,11 @@ Jarvis no es un chatbot con acceso libre al teclado y al mouse. Es una plataform
 
 ## Estado actual
 
-**Fase 2 — Voz local, transcripción y síntesis.** Pipeline PTT → VAD → Whisper local → TTS SAPI es-MX, confirmación verbal diagnóstica, persistencia por allowlist y modelos locales con instalación explícita.
+**Fase 3 — Cursor SDK real, perfiles y orquestación segura.** Adapter NDJSON v2 (`simulated|real`), perfiles `general-assistant` / `developer-assistant`, frontera `ToolProposal`, API `/v1/ai/*`, streaming/cancel/offline tipado. Router Auto detectado en runtime (ausente en Pro+ → fallback `composer-2.5`).
 
-Ver [docs/PHASE_2_IMPLEMENTATION.md](docs/PHASE_2_IMPLEMENTATION.md), [docs/AUDIO_ARCHITECTURE.md](docs/AUDIO_ARCHITECTURE.md) y [docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md).
+Ver [docs/PHASE_3_IMPLEMENTATION.md](docs/PHASE_3_IMPLEMENTATION.md) y [docs/CURSOR_SDK_ARCHITECTURE.md](docs/CURSOR_SDK_ARCHITECTURE.md).
+
+Fase 2 (voz local) permanece operativa.
 
 ## Documentación
 
@@ -22,6 +24,9 @@ Ver [docs/PHASE_2_IMPLEMENTATION.md](docs/PHASE_2_IMPLEMENTATION.md), [docs/AUDI
 | [docs/MEMORY_POLICY.md](docs/MEMORY_POLICY.md) | Obsidian, SQLite y retención |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Fases, esfuerzo y prerrequisitos |
 | [docs/ACCEPTANCE_CRITERIA.md](docs/ACCEPTANCE_CRITERIA.md) | Criterios medibles por fase |
+| [docs/PHASE_3_IMPLEMENTATION.md](docs/PHASE_3_IMPLEMENTATION.md) | Implementación Fase 3 |
+| [docs/CURSOR_SDK_ARCHITECTURE.md](docs/CURSOR_SDK_ARCHITECTURE.md) | SDK y fronteras |
+| [docs/AGENT_PROFILES.md](docs/AGENT_PROFILES.md) | Perfiles de agente |
 | [docs/PHASE_2_IMPLEMENTATION.md](docs/PHASE_2_IMPLEMENTATION.md) | Implementación Fase 2 |
 | [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md) | Whisper local y benchmark |
 | [docs/VOICE_CONFIRMATIONS.md](docs/VOICE_CONFIRMATIONS.md) | Confirmación verbal |
@@ -65,7 +70,7 @@ Jarvis/
 | FFmpeg | Disponible |
 | uv | 0.11.29 |
 | Python del proyecto | 3.12.13 en `.venv` (gestionado por uv) |
-| Cursor CLI / SDK real | No integrado (solo adapter simulado) |
+| Cursor CLI / SDK real | `@cursor/sdk@1.0.27` vía cursor-adapter (`JARVIS_CURSOR_MODE`) |
 | Obsidian | No integrado |
 
 ## License

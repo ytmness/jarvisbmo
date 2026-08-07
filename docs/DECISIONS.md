@@ -62,3 +62,31 @@
 ## ADR-0013 — Corpus de evaluación local
 
 **Decisión:** `data/audio-eval/` gitignored; generado con Sabina para benchmark CPU.
+
+## ADR-0014 — `@cursor/sdk` local 1.0.27
+
+**Decisión:** Runtime `local` vía cursor-adapter Node; Node `>=22.13`; auth solo `CURSOR_API_KEY` en env.
+
+## ADR-0015 — Protocolo NDJSON v2 bidireccional
+
+**Decisión:** Reemplaza el v1 de una sola dirección. Mismos eventos para motores `simulated` y `real`.
+
+## ADR-0016 — Frontera `jarvis.propose_tool`
+
+**Decisión:** Único custom tool; emite `ToolProposal` y espera `tool.result` de Python. Cursor nunca ejecuta tools de Windows.
+
+## ADR-0017 — Perfiles `general` / `developer`
+
+**Decisión:** Perfiles Pydantic con workspaces aislados, denylist agresiva y `enableAgentRetries=false`.
+
+## ADR-0018 — Router Auto detectado, no simulado
+
+**Decisión:** Si `auto-smart` no aparece en `Cursor.models.list()`, `router_available=false` y fallback a `composer-2.5`.
+
+## ADR-0019 — Persistencia AI por métricas
+
+**Decisión:** Migración `0003` sin prompts/responses/thinking; ampliar DROP_KEYS y allowlist `ai.*`.
+
+## ADR-0020 — `EXECUTING → THINKING`
+
+**Decisión:** Permitir regreso a THINKING tras tool result para que el agente continúe el run.

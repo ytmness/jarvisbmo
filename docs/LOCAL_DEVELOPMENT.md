@@ -68,6 +68,43 @@ Suite hardware (manual): `pytest tests/hardware -m hardware`.
 
 ## Audio (Fase 2)
 
+Ver `AUDIO_ARCHITECTURE.md`. Variables: `JARVIS_AUDIO_MODE=fake|hardware`, `JARVIS_WHISPER_MODEL`.
+
+## Cursor SDK (Fase 3)
+
+```powershell
+$env:JARVIS_CURSOR_MODE = "simulated"   # default en tests
+# $env:JARVIS_CURSOR_MODE = "real"
+# $env:CURSOR_API_KEY = "crsr_..."       # solo en proceso; nunca commit
+```
+
+CLI:
+
+```powershell
+jarvis-diag cursor-status
+jarvis-diag cursor-auth-check
+jarvis-diag cursor-models
+jarvis-diag cursor-profiles
+jarvis-diag cursor-ask "Responde solo: hola"
+jarvis-diag cursor-usage
+```
+
+Adapter manual:
+
+```powershell
+$env:JARVIS_CURSOR_MODE = "simulated"
+node --import tsx services/cursor-adapter/src/index.ts
+# habla NDJSON v2 por stdin/stdout
+```
+
+Tests reales:
+
+```powershell
+$env:CURSOR_API_KEY = "..."
+$env:JARVIS_CURSOR_MODE = "real"
+pytest -m cursor_real
+```
+
 ```powershell
 $env:JARVIS_ENV="development"
 $env:JARVIS_WHISPER_MODEL="small"
