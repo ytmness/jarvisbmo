@@ -12,6 +12,8 @@ dependencies = [
   "jarvis-audio",
   "jarvis-audio-contracts",
   "jarvis-ai-contracts",
+  "jarvis-windows-contracts",
+  "jarvis-windows",
   "fastapi>=0.115",
   "uvicorn[standard]>=0.30",
   "pydantic>=2.8",
@@ -29,6 +31,8 @@ jarvis-tool-sdk = { workspace = true }
 jarvis-audio = { workspace = true }
 jarvis-audio-contracts = { workspace = true }
 jarvis-ai-contracts = { workspace = true }
+jarvis-windows-contracts = { workspace = true }
+jarvis-windows = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]

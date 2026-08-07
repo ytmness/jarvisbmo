@@ -1,15 +1,25 @@
 [project]
 name = "jarvis-windows"
-version = "0.1.0"
-description = "Windows integration stubs (Phase 1 — not implemented)"
+version = "0.4.0"
+description = "Windows automation adapters (UIA / Win32 / Core Audio) for Jarvis Phase 4"
 requires-python = ">=3.12"
-dependencies = []
+dependencies = [
+  "jarvis-contracts",
+  "jarvis-windows-contracts",
+  "pywinauto==0.6.9",
+  "pywin32==312",
+  "comtypes==1.4.16",
+  "pycaw==20251023",
+  "PyYAML>=6.0",
+]
+
+[tool.uv.sources]
+jarvis-contracts = { workspace = true }
+jarvis-windows-contracts = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
-
 [tool.hatch.build.targets.wheel]
 packages = ["src/jarvis_windows"]
-
