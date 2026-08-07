@@ -146,7 +146,7 @@ En el MVP: **no hay herramientas L3/L4 registradas**. Si el router detecta inten
 
 1. El `argument_hash` se calcula sobre argumentos canónicos (JSON ordenado, UTF-8).
 2. Cualquier cambio de argumentos invalida la confirmación.
-3. TTL por defecto propuesto: **60 segundos** (configurable 30–120).
+3. TTL por defecto: **visual 60 s**, **voz 30 s** (ADR-0010).
 4. `allowed_once`: tras uso o rechazo, el confirmationId muere.
 5. Matching del challenge: normalización ligera (trim, lower-case, colapsar espacios). No fuzzy matching agresivo.
 6. Si confianza STT < umbral, rechazar y pedir repetición o botón en UI (el botón L2 en UI puede aceptarse como canal alternativo **si muestra el mismo summary**; no es L3).
@@ -154,11 +154,15 @@ En el MVP: **no hay herramientas L3/L4 registradas**. Si el router detecta inten
 
 ### 7.3 Frases de ejemplo
 
+**Canal visual / challenge tipado (producto):**
+
 - Nota: “Di: **confirmo nota de riesgos**.”
 - Cerrar app: “Di: **confirmo cerrar vscode**.”
 - Undo: “Di: **confirmo deshacer nota de riesgos**.”
 
 “Sí”, “ok”, “dale”, “proceed” **no** confirman.
+
+**Canal voz diagnóstico (Fase 2, `diagnostics.require_confirmation`):** gramática fija `confirmar` / `cancelar` — ver [VOICE_CONFIRMATIONS.md](VOICE_CONFIRMATIONS.md). Distinta del challenge `confirmo <tool>`.
 
 ### 7.4 Canal botón L2 (UI)
 

@@ -8,7 +8,7 @@ Campos: `envelope_version`, `event_type`, `event_id`, `session_id`, `correlation
 
 ## Bus
 
-`InMemoryEventBus` publica a handlers sync/async y guarda historial en memoria. Además, el core persiste una copia redactada en `audit_events` con cadena de hashes.
+`InMemoryEventBus` publica a handlers sync/async y guarda historial en memoria. El core persiste **solo** eventos allowlisted en `audit_events` (ADR-0009).
 
 ## Eventos relevantes Fase 1
 
@@ -24,4 +24,8 @@ Campos: `envelope_version`, `event_type`, `event_id`, `session_id`, `correlation
 | `action.cancelled` | Cancelación vía API |
 | `audit.tool_result` | Persistencia |
 
-Los payloads de auditoría se pasan por `redact()` antes de escribirse.
+## Eventos de audio Fase 2 (metadatos; sin texto/PCM)
+
+`audio.device.*`, `audio.capture.*`, `audio.buffer.overflow`, `audio.speech.*`, `audio.utterance.created`, `audio.transcription.*` (chars/RTF/error, no transcript), `audio.tts.*` (chars/voice, no texto), `audio.model.*`
+
+Los payloads de auditoría se pasan por `sanitize_for_audit()` / `redact()` antes de escribirse.

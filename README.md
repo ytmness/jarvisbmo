@@ -6,9 +6,9 @@ Jarvis no es un chatbot con acceso libre al teclado y al mouse. Es una plataform
 
 ## Estado actual
 
-**Fase 1 — Núcleo, contratos y comunicación local.** Núcleo Python ejecutable, contratos compartidos, adaptador Cursor simulado, API loopback, SQLite operativa, CLI diagnóstica y pruebas. Sin automatización real de Windows, Obsidian ni Cursor SDK.
+**Fase 2 — Voz local, transcripción y síntesis.** Pipeline PTT → VAD → Whisper local → TTS SAPI es-MX, confirmación verbal diagnóstica, persistencia por allowlist y modelos locales con instalación explícita.
 
-Ver [docs/PHASE_1_IMPLEMENTATION.md](docs/PHASE_1_IMPLEMENTATION.md) y [docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md).
+Ver [docs/PHASE_2_IMPLEMENTATION.md](docs/PHASE_2_IMPLEMENTATION.md), [docs/AUDIO_ARCHITECTURE.md](docs/AUDIO_ARCHITECTURE.md) y [docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md).
 
 ## Documentación
 
@@ -22,6 +22,9 @@ Ver [docs/PHASE_1_IMPLEMENTATION.md](docs/PHASE_1_IMPLEMENTATION.md) y [docs/LOC
 | [docs/MEMORY_POLICY.md](docs/MEMORY_POLICY.md) | Obsidian, SQLite y retención |
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Fases, esfuerzo y prerrequisitos |
 | [docs/ACCEPTANCE_CRITERIA.md](docs/ACCEPTANCE_CRITERIA.md) | Criterios medibles por fase |
+| [docs/PHASE_2_IMPLEMENTATION.md](docs/PHASE_2_IMPLEMENTATION.md) | Implementación Fase 2 |
+| [docs/LOCAL_MODELS.md](docs/LOCAL_MODELS.md) | Whisper local y benchmark |
+| [docs/VOICE_CONFIRMATIONS.md](docs/VOICE_CONFIRMATIONS.md) | Confirmación verbal |
 
 ## Estructura del repositorio
 

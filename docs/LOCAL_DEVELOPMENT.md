@@ -56,16 +56,36 @@ $env:JARVIS_SESSION_TOKEN="..."
 ## Tests
 
 ```powershell
+$env:JARVIS_AUDIO_MODE="fake"
+$env:JARVIS_ENV="test"
 .\scripts\test.ps1
 # o
 .\.venv\Scripts\python.exe -m pytest -q
 npm test
 ```
 
+Suite hardware (manual): `pytest tests/hardware -m hardware`.
+
+## Audio (Fase 2)
+
+```powershell
+$env:JARVIS_ENV="development"
+$env:JARVIS_WHISPER_MODEL="small"
+.\.venv\Scripts\jarvis-diag.exe audio-devices
+.\.venv\Scripts\jarvis-diag.exe audio-voices
+.\.venv\Scripts\jarvis-diag.exe voice-demo --text "Hola, soy Jarvis"
+.\.venv\Scripts\python.exe scripts\whisper_models.py list
+.\.venv\Scripts\python.exe scripts\audio_benchmark.py --generate-only
+```
+
+Ver [AUDIO_ARCHITECTURE.md](AUDIO_ARCHITECTURE.md) y [LOCAL_MODELS.md](LOCAL_MODELS.md).
+
 ## Datos locales
 
 - DB: `data/database/*.sqlite3` (gitignored)
 - Logs: `data/logs/*.jsonl` (gitignored)
+- Modelos: `data/models/whisper/` (gitignored)
+- Eval audio: `data/audio-eval/` (gitignored)
 - Solo se versionan `.gitkeep` y migraciones SQL
 
 ## Adaptador simulado

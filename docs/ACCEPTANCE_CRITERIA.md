@@ -118,7 +118,24 @@ Todos los F1-xx Pass (o Waive documentado no-security). F1-20…F1-30 no admiten
 
 ---
 
-## 7. Fase 2 — Integración avanzada
+## 6b. Fase 2 — Voz local, transcripción y síntesis
+
+| ID | Criterio |
+|---|---|
+| F2V-01 | PTT recorre IDLE→LISTENING→TRANSCRIBING→THINKING→SPEAKING→IDLE |
+| F2V-02 | Half-duplex: mic no alimenta pipeline durante TTS |
+| F2V-03 | Cancelación deja estado seguro (IDLE/CANCELLED→IDLE) |
+| F2V-04 | Confirmación verbal diagnóstica con gramática fija y TTL voz 30s |
+| F2V-05 | Cero persistencia de PCM/transcripción completa en SQLite |
+| F2V-06 | Modelos solo vía install explícito; arranque sin descarga |
+| F2V-07 | Suite normal sin hardware; `tests/hardware` excluida por defecto |
+| F2V-08 | TTS SAPI prefiere es-MX; sin shell |
+| F2V-09 | `diagnostics.*` ausentes en `JARVIS_ENV=production` |
+| F2V-10 | Benchmark tiny/base/small documentado; modelo activo configurado |
+
+---
+
+## 7. Fase 2 avanzada (roadmap / post-voz)
 
 | ID | Criterio |
 |---|---|
