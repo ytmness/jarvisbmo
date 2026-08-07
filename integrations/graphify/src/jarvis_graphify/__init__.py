@@ -1,12 +1,19 @@
-"""Graphify integration — Phase 1 stub. Not a runtime dependency."""
+"""Isolated Graphify integration for Jarvis Phase 6."""
 
-from typing import Protocol
+from jarvis_graphify.backend import GraphifyBackend
+from jarvis_graphify.fakes import FakeCodeGraphBackend
+from jarvis_graphify.parser import GraphJsonReader
+from jarvis_graphify.runner import GraphifyRunner, build_minimal_env
+from jarvis_graphify.toolchain import load_pin, resolve_runtime
+from jarvis_graphify.validation import validate_graph_file
 
-
-class GraphifyPort(Protocol):
-    async def query(self, repo_id: str, query: str) -> dict: ...
-
-
-class NotImplementedGraphify:
-    async def query(self, repo_id: str, query: str) -> dict:
-        raise NotImplementedError("Graphify runtime integration is not implemented in Phase 1")
+__all__ = [
+    "FakeCodeGraphBackend",
+    "GraphJsonReader",
+    "GraphifyBackend",
+    "GraphifyRunner",
+    "build_minimal_env",
+    "load_pin",
+    "resolve_runtime",
+    "validate_graph_file",
+]

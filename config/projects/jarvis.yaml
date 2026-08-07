@@ -1,0 +1,13 @@
+# Jarvis project — first registered code graph.
+project_id: jarvis
+display_name: Jarvis
+# Resolve via JARVIS_PROJECT_JARVIS_ROOT when set; otherwise repo root discovered at bootstrap.
+repo_root_env: JARVIS_PROJECT_JARVIS_ROOT
+repo_root: .
+enabled: true
+graph_enabled: true
+graph_output_path: data/runtime/graphs/jarvis
+allowed_profiles:
+  - developer-assistant
+max_context_chars: 6000
+update_policy: manual

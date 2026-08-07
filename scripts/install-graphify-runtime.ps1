@@ -76,7 +76,8 @@ $meta = [ordered]@{
   global_path_unused = $true
 }
 $metaPath = Join-Path $metaDir "install.json"
-($meta | ConvertTo-Json -Depth 4) | Set-Content -Encoding utf8 -Path $metaPath
+$json = ($meta | ConvertTo-Json -Depth 4)
+[System.IO.File]::WriteAllText($metaPath, $json, (New-Object System.Text.UTF8Encoding $false))
 
 Write-Host "Verified: $verOut"
 Write-Host "Metadata: $metaPath"
