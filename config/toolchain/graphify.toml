@@ -1,0 +1,27 @@
+# Jarvis isolated Graphify runtime pin.
+# Reconstruct with: scripts/install-graphify-runtime.ps1
+# Never resolve the global uv-tool Graphify for Jarvis runtime.
+
+package = "graphifyy"
+version = "0.9.34"
+executable = "graphify"
+installation = "uv-tool-isolated"
+code_only = true
+semantic_backend = false
+mcp = false
+watch = false
+obsidian_export = false
+
+[paths]
+# Relative to repository root.
+tool_root = "data/runtime/tools/graphify"
+env_dir = "data/runtime/tools/graphify/env"
+bin_dir = "data/runtime/tools/graphify/bin"
+metadata_dir = "data/runtime/tools/graphify/metadata"
+eval_root = "data/runtime/tools/graphify-eval"
+
+[policy]
+no_global_fallback = true
+strip_cursor_api_key = true
+force_query_log_disable = true
+require_version_match = true
