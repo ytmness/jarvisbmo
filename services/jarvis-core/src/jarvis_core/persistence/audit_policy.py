@@ -1,0 +1,80 @@
+"""Persistence event policy — only allowlisted event types reach SQLite audit."""
+
+from __future__ import annotations
+
+from typing import Any
+
+from jarvis_contracts.models import EventEnvelope
+from jarvis_core.logging import redact
+
+# Explicit allowlist. Transcription text, PCM, and TTS text must never be persisted.
+AUDIT_EVENT_ALLOWLIST = frozenset(
+    {
+        "state.transitioned",
+        "state.transition_rejected",
+        "tool.request_received",
+        "policy.decided",
+        "confirmation.created",
+        "confirmation.accepted",
+        "tool.started",
+        "tool.completed",
+        "tool.failed",
+        "tool.timeout",
+        "tool.cancelled",
+        "tool.result",
+        "action.cancelled",
+        "audit.tool_result",
+        "audio.device.enumerated",
+        "audio.device.selected",
+        "audio.capture.started",
+        "audio.capture.stopped",
+        "audio.capture.cancelled",
+        "audio.buffer.overflow",
+        "audio.speech.started",
+        "audio.speech.ended",
+        "audio.utterance.created",
+        "audio.transcription.started",
+        "audio.transcription.completed",
+        "audio.transcription.cancelled",
+        "audio.transcription.failed",
+        "audio.tts.started",
+        "audio.tts.completed",
+        "audio.tts.cancelled",
+        "audio.tts.failed",
+        "audio.model.installed",
+        "audio.model.verified",
+        "audio.model.benchmark.completed",
+    }
+)
+
+# Strip potentially sensitive/ephemeral fields even on allowlisted events.
+DROP_KEYS = frozenset(
+    {
+        "text",
+        "transcript",
+        "pcm",
+        "audio",
+        "samples",
+        "reply",
+        "message",
+        "prompt",
+        "content",
+    }
+)
+
+
+def should_persist(event: EventEnvelope) -> bool:
+    return event.event_type in AUDIT_EVENT_ALLOWLIST
+
+
+def sanitize_for_audit(payload: dict[str, Any]) -> dict[str, Any]:
+    redacted = redact(payload)
+
+    def _drop(obj: Any) -> Any:
+        if isinstance(obj, dict):
+            return {k: _drop(v) for k, v in obj.items() if k.lower() not in DROP_KEYS}
+        if isinstance(obj, list):
+            return [_drop(v) for v in obj]
+        return obj
+
+    return _drop(redacted)

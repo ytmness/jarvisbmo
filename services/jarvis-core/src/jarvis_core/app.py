@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import hashlib
+import os
 import secrets
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
+from jarvis_contracts.config import Environment, JarvisRuntimeConfig, load_runtime_config
 from jarvis_contracts.enums import AssistantState, Requester, RiskLevel
 from jarvis_contracts.hashing import argument_hash
 from jarvis_contracts.ids import new_id
@@ -17,6 +20,7 @@ from jarvis_tool_sdk.diagnostics import build_diagnostic_registry
 
 from jarvis_core.logging import configure_logging, redact
 from jarvis_core.persistence import AuditSink, Database
+from jarvis_core.persistence.audit_policy import sanitize_for_audit, should_persist
 
 
 def hash_token(token: str) -> str:
@@ -29,6 +33,7 @@ class SessionRuntime:
     token: str
     state_machine: StateMachine
     broker: ToolBroker
+    audio: Any | None = None
 
 
 @dataclass
@@ -39,13 +44,21 @@ class AppContext:
     policy: PolicyEngine
     registry: object
     audit: AuditSink
+    config: JarvisRuntimeConfig = field(default_factory=load_runtime_config)
     sessions: dict[str, SessionRuntime] = field(default_factory=dict)
     pending_requests: dict[str, ToolRequest] = field(default_factory=dict)
     logger: object = None
+    audio_services: dict[str, Any] = field(default_factory=dict)
 
     @classmethod
-    def create(cls, root: Path | None = None) -> AppContext:
+    def create(cls, root: Path | None = None, config: JarvisRuntimeConfig | None = None) -> AppContext:
         root = root or Path(__file__).resolve().parents[4]
+        if config is None:
+            # Default test when pytest is running
+            if os.environ.get("PYTEST_CURRENT_TEST"):
+                config = JarvisRuntimeConfig(environment=Environment.TEST)
+            else:
+                config = load_runtime_config()
         data_dir = root / "data"
         db_path = data_dir / "database" / "jarvis.sqlite3"
         log_dir = data_dir / "logs"
@@ -53,14 +66,18 @@ class AppContext:
         db = Database(db_path)
         db.migrate()
         bus = InMemoryEventBus()
-        policy = PolicyEngine()
-        registry = build_diagnostic_registry()
+        policy = PolicyEngine(ttl=config.confirmation_ttl)
+        registry = build_diagnostic_registry(config)
         audit = AuditSink(db, redact)
 
         async def _persist_event(event: EventEnvelope) -> None:
-            db.record_audit_event(event, redact(event.payload))
+            if not should_persist(event):
+                return
+            db.record_audit_event(event, sanitize_for_audit(event.payload))
 
         bus.subscribe(None, _persist_event)
+
+        audio_services = cls._build_audio_services(root)
 
         ctx = cls(
             root=root,
@@ -69,11 +86,62 @@ class AppContext:
             policy=policy,
             registry=registry,
             audit=audit,
+            config=config,
             logger=logger,
+            audio_services=audio_services,
         )
         return ctx
 
+    @staticmethod
+    def _build_audio_services(root: Path) -> dict[str, Any]:
+        """Build audio backends; fall back to fakes if optional deps missing or forced."""
+        models_root = root / "data" / "models" / "whisper"
+        models_root.mkdir(parents=True, exist_ok=True)
+        force_fake = os.environ.get("JARVIS_AUDIO_MODE", "").lower() == "fake" or bool(
+            os.environ.get("PYTEST_CURRENT_TEST")
+        )
+        if not force_fake:
+            try:
+                from jarvis_audio.devices.sounddevice_devices import SoundDeviceCapture, SoundDeviceEnumerator
+                from jarvis_audio.models.manager import LocalWhisperModelManager
+                from jarvis_audio.synthesis.sapi import WindowsSapiSpeech
+                from jarvis_audio.transcription.faster_whisper_runtime import FasterWhisperTranscriber
+                from jarvis_audio.vad.silero import SileroVad
+
+                return {
+                    "devices": SoundDeviceEnumerator(),
+                    "capture": SoundDeviceCapture(),
+                    "vad": SileroVad(),
+                    "transcriber": FasterWhisperTranscriber(models_root),
+                    "speech": WindowsSapiSpeech(),
+                    "models": LocalWhisperModelManager(models_root, allow_download=True),
+                    "mode": "hardware",
+                }
+            except Exception:
+                pass
+
+        from jarvis_audio.fakes import (
+            EnergyVad,
+            FakeCapture,
+            FakeDeviceEnumerator,
+            FakeModelManager,
+            FakeSpeech,
+            FakeTranscriber,
+        )
+
+        return {
+            "devices": FakeDeviceEnumerator(),
+            "capture": FakeCapture(),
+            "vad": EnergyVad(),
+            "transcriber": FakeTranscriber(),
+            "speech": FakeSpeech(),
+            "models": FakeModelManager(root=models_root),
+            "mode": "fake",
+        }
+
     def create_session(self) -> SessionRuntime:
+        from jarvis_audio.pipeline.engine import AudioPipeline
+
         session_id = new_id("ses")
         token = secrets.token_urlsafe(24)
         sm = StateMachine(session_id=session_id, bus=self.bus)
@@ -84,8 +152,25 @@ class AppContext:
             state_machine=sm,
             audit_sink=self.audit,
         )
+        audio = AudioPipeline(
+            session_id=session_id,
+            state_machine=sm,
+            bus=self.bus,
+            devices=self.audio_services["devices"],
+            capture=self.audio_services["capture"],
+            vad=self.audio_services["vad"],
+            transcriber=self.audio_services["transcriber"],
+            speech=self.audio_services["speech"],
+            model_name=os.environ.get("JARVIS_WHISPER_MODEL", "small"),
+        )
         self.db.create_session(session_id, hash_token(token), state=AssistantState.IDLE.value)
-        runtime = SessionRuntime(session_id=session_id, token=token, state_machine=sm, broker=broker)
+        runtime = SessionRuntime(
+            session_id=session_id,
+            token=token,
+            state_machine=sm,
+            broker=broker,
+            audio=audio,
+        )
         self.sessions[session_id] = runtime
         return runtime
 
@@ -133,7 +218,6 @@ class AppContext:
             action_id=action_id or new_id("act"),
             correlation_id=new_id("req"),
         )
-        # Preserve action_id continuity for confirmation retries
         if action_id:
             request.action_id = action_id
         self.db.insert_request(request)
@@ -150,4 +234,13 @@ class AppContext:
                 challenge=result.challenge or "",
                 expires_at=result.expires_at.isoformat() if result.expires_at else "",
             )
+            if runtime.audio is not None:
+                runtime.audio.pending_confirmation_action = {
+                    "action_id": request.action_id,
+                    "tool_id": tool_id,
+                    "arguments": arguments,
+                    "confirmation_id": result.confirmation_id,
+                    "challenge": result.challenge,
+                    "expected_risk": expected_risk.value,
+                }
         return result

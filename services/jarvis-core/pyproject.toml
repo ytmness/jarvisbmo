@@ -9,6 +9,8 @@ dependencies = [
   "jarvis-state",
   "jarvis-policy",
   "jarvis-tool-sdk",
+  "jarvis-audio",
+  "jarvis-audio-contracts",
   "fastapi>=0.115",
   "uvicorn[standard]>=0.30",
   "pydantic>=2.8",
@@ -23,6 +25,8 @@ jarvis-events = { workspace = true }
 jarvis-state = { workspace = true }
 jarvis-policy = { workspace = true }
 jarvis-tool-sdk = { workspace = true }
+jarvis-audio = { workspace = true }
+jarvis-audio-contracts = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
