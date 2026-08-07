@@ -1,17 +1,27 @@
-"""Windows integration — Phase 1 stub only. No real automation."""
+from __future__ import annotations
 
-from typing import Protocol
+from pathlib import Path
 
-
-class WindowsPort(Protocol):
-    async def list_windows(self) -> list[dict]: ...
-
-    async def focus_window(self, window_id: str) -> None: ...
+from jarvis_windows.fakes import FakeWindowsAutomationBackend
+from jarvis_windows.manifests import ManifestStore
+from jarvis_windows.registry import ExecutableRegistry
 
 
-class NotImplementedWindows:
-    async def list_windows(self) -> list[dict]:
-        raise NotImplementedError("Windows automation is not implemented in Phase 1")
+def build_windows_stack(root: Path, *, mode: str = "fake"):
+    registry = ExecutableRegistry.load(root)
+    manifests = ManifestStore.load(root)
+    if mode == "real":
+        from jarvis_windows.backend.real import RealWindowsAutomationBackend
 
-    async def focus_window(self, window_id: str) -> None:
-        raise NotImplementedError("Windows automation is not implemented in Phase 1")
+        backend = RealWindowsAutomationBackend(registry.resolve_by_process)
+    else:
+        backend = FakeWindowsAutomationBackend(apps=dict(registry._by_id))
+    return registry, manifests, backend
+
+
+__all__ = [
+    "ExecutableRegistry",
+    "ManifestStore",
+    "FakeWindowsAutomationBackend",
+    "build_windows_stack",
+]
