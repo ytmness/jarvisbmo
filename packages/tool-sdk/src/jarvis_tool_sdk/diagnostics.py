@@ -3,6 +3,7 @@ from __future__ import annotations
 import asyncio
 from typing import Any
 
+from jarvis_contracts.config import Environment, JarvisRuntimeConfig, load_runtime_config
 from jarvis_contracts.enums import RiskLevel
 from jarvis_tool_sdk.registry import ToolRegistration, ToolRegistry
 
@@ -16,6 +17,7 @@ async def _get_status(_args: dict[str, Any]) -> dict[str, Any]:
             "policy": "up",
             "sqlite": "unknown",
             "cursor_adapter": "simulated",
+            "audio": "optional",
         },
     }
 
@@ -42,7 +44,9 @@ async def _require_confirmation(args: dict[str, Any]) -> dict[str, Any]:
     return {"applied": True, "payload": args.get("payload")}
 
 
-def build_diagnostic_registry() -> ToolRegistry:
+def build_diagnostic_registry(config: JarvisRuntimeConfig | None = None) -> ToolRegistry:
+    """Build tool registry. Diagnostic tools are omitted in production."""
+    cfg = config or load_runtime_config()
     registry = ToolRegistry()
     registry.register(
         ToolRegistration(
@@ -60,6 +64,9 @@ def build_diagnostic_registry() -> ToolRegistry:
             handler=_audio_stop,
         )
     )
+    if not cfg.diagnostics_enabled:
+        return registry
+
     registry.register(
         ToolRegistration(
             tool_id="diagnostics.echo",
@@ -97,3 +104,8 @@ def build_diagnostic_registry() -> ToolRegistry:
         )
     )
     return registry
+
+
+def build_registry_for_environment(environment: Environment | str) -> ToolRegistry:
+    env = Environment(environment) if isinstance(environment, str) else environment
+    return build_diagnostic_registry(JarvisRuntimeConfig(environment=env))

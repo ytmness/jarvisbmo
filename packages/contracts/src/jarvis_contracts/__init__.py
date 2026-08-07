@@ -1,5 +1,6 @@
-"""Canonical Jarvis contracts — Phase 1."""
+"""Canonical Jarvis contracts — Phase 1+."""
 
+from jarvis_contracts.config import Environment, JarvisRuntimeConfig, load_runtime_config
 from jarvis_contracts.enums import AssistantState, PolicyVerdict, Requester, RiskLevel, ToolResultStatus
 from jarvis_contracts.ids import new_id
 from jarvis_contracts.models import (
@@ -27,4 +28,7 @@ __all__ = [
     "ToolResult",
     "argument_hash",
     "new_id",
+    "Environment",
+    "JarvisRuntimeConfig",
+    "load_runtime_config",
 ]

@@ -2,10 +2,19 @@
 data/*
 !data/database/
 !data/logs/
+!data/models/
+!data/audio-eval/
 data/database/*
 !data/database/.gitkeep
 data/logs/*
 !data/logs/.gitkeep
+data/models/**
+!data/models/.gitkeep
+!data/models/whisper/
+data/models/whisper/**
+!data/models/whisper/.gitkeep
+data/audio-eval/**
+!data/audio-eval/.gitkeep
 
 # Secrets and credentials
 .env
