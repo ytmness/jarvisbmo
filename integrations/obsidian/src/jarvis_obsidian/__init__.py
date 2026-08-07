@@ -1,17 +1,7 @@
-"""Obsidian integration — Phase 1 stub only. No vault writes."""
+"""Obsidian / Markdown memory integration for Jarvis Phase 5."""
 
-from typing import Protocol
+from jarvis_obsidian.backend import ObsidianMarkdownBackend
+from jarvis_obsidian.fakes import FakeMemoryBackend
+from jarvis_obsidian.vault import VaultLocator
 
-
-class ObsidianPort(Protocol):
-    async def search(self, query: str) -> list[dict]: ...
-
-    async def upsert(self, path: str, content: str) -> None: ...
-
-
-class NotImplementedObsidian:
-    async def search(self, query: str) -> list[dict]:
-        raise NotImplementedError("Obsidian integration is not implemented in Phase 1")
-
-    async def upsert(self, path: str, content: str) -> None:
-        raise NotImplementedError("Obsidian integration is not implemented in Phase 1")
+__all__ = ["FakeMemoryBackend", "ObsidianMarkdownBackend", "VaultLocator"]
