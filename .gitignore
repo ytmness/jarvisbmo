@@ -1,6 +1,11 @@
-# Local runtime data (keep directory via .gitkeep)
+# Local runtime data — keep only empty markers
 data/*
-!data/.gitkeep
+!data/database/
+!data/logs/
+data/database/*
+!data/database/.gitkeep
+data/logs/*
+!data/logs/.gitkeep
 
 # Secrets and credentials
 .env

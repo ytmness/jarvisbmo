@@ -1,0 +1,60 @@
+[project]
+name = "jarvis"
+version = "0.1.0"
+description = "Jarvis local assistant core — Phase 1"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+  "jarvis-contracts",
+  "jarvis-events",
+  "jarvis-state",
+  "jarvis-policy",
+  "jarvis-tool-sdk",
+  "jarvis-core",
+  "jarvis-diagnostics-cli",
+  "jarvis-windows",
+  "jarvis-obsidian",
+  "jarvis-graphify-integration",
+]
+
+[tool.uv.workspace]
+members = [
+  "packages/contracts",
+  "packages/event-models",
+  "packages/state-machine",
+  "packages/policy-engine",
+  "packages/tool-sdk",
+  "services/jarvis-core",
+  "apps/diagnostics-cli",
+  "integrations/windows",
+  "integrations/obsidian",
+  "integrations/graphify",
+]
+
+[tool.uv.sources]
+jarvis-contracts = { workspace = true }
+jarvis-events = { workspace = true }
+jarvis-state = { workspace = true }
+jarvis-policy = { workspace = true }
+jarvis-tool-sdk = { workspace = true }
+jarvis-core = { workspace = true }
+jarvis-diagnostics-cli = { workspace = true }
+jarvis-windows = { workspace = true }
+jarvis-obsidian = { workspace = true }
+jarvis-graphify-integration = { workspace = true }
+
+[dependency-groups]
+dev = [
+  "pytest>=8.0",
+  "pytest-asyncio>=0.24",
+  "httpx>=0.27",
+  "jsonschema>=4.23",
+]
+
+[tool.uv]
+package = false
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+testpaths = ["tests"]
+pythonpath = ["."]

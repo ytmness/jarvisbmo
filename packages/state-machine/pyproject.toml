@@ -1,0 +1,19 @@
+[project]
+name = "jarvis-state"
+version = "0.1.0"
+description = "Jarvis assistant state machine"
+requires-python = ">=3.12"
+dependencies = ["jarvis-contracts", "jarvis-events"]
+
+[tool.uv.sources]
+jarvis-contracts = { workspace = true }
+jarvis-events = { workspace = true }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/jarvis_state"]
+
