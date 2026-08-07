@@ -1,0 +1,10 @@
+executable_id: explorer
+display_name: File Explorer
+launch_type: path
+launch_target: "%SystemRoot%\\explorer.exe"
+expected_process_names:
+  - explorer.exe
+allowed_arguments: []
+supports_uia: true
+close_policy: wm_close
+enabled: true

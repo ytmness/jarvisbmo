@@ -1,0 +1,10 @@
+executable_id: notepad
+display_name: Notepad
+launch_type: path
+launch_target: "%SystemRoot%\\System32\\notepad.exe"
+expected_process_names:
+  - notepad.exe
+allowed_arguments: []
+supports_uia: true
+close_policy: wm_close
+enabled: true

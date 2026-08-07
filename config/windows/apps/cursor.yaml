@@ -1,0 +1,10 @@
+executable_id: cursor
+display_name: Cursor
+launch_type: shell_app
+launch_target: Cursor
+expected_process_names:
+  - Cursor.exe
+allowed_arguments: []
+supports_uia: true
+close_policy: wm_close
+enabled: true

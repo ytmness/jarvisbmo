@@ -1,0 +1,49 @@
+executable_id: calculator
+manifest_version: 1
+enabled: true
+allow_inspect: true
+allow_find: true
+forbidden_elements: []
+sensitive_regions: []
+controls:
+  digit_7:
+    selector:
+      automation_id: num7Button
+      control_type: Button
+      allow_index: false
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions:
+          - display_updated
+  digit_1:
+    selector:
+      automation_id: num1Button
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions:
+          - display_updated
+  plus:
+    selector:
+      automation_id: plusButton
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions:
+          - display_updated
+  equals:
+    selector:
+      automation_id: equalButton
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions:
+          - display_updated

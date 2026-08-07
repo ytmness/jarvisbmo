@@ -1,0 +1,11 @@
+executable_id: calculator
+display_name: Calculator
+launch_type: app_uri
+launch_target: "shell:AppsFolder\\Microsoft.WindowsCalculator_8wekyb3d8bbwe!App"
+expected_process_names:
+  - CalculatorApp.exe
+  - Calculator.exe
+allowed_arguments: []
+supports_uia: true
+close_policy: wm_close
+enabled: true

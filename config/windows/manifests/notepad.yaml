@@ -1,0 +1,19 @@
+executable_id: notepad
+manifest_version: 1
+enabled: true
+allow_inspect: true
+allow_find: true
+forbidden_elements:
+  - password
+sensitive_regions: []
+controls:
+  editor:
+    selector:
+      automation_id: "15"
+      control_type: Document
+    actions:
+      set_value:
+        allowed: true
+        risk: L2
+        postconditions:
+          - document_text_changed
