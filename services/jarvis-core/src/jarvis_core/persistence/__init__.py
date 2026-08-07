@@ -1,0 +1,264 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import sqlite3
+from datetime import datetime, timezone
+from pathlib import Path
+from typing import Any
+
+from jarvis_contracts.ids import new_id
+from jarvis_contracts.models import EventEnvelope, PolicyDecision, ToolRequest, ToolResult
+
+MIGRATIONS_DIR = Path(__file__).parent / "migrations"
+
+
+def utc_now_iso() -> str:
+    return datetime.now(timezone.utc).isoformat()
+
+
+class Database:
+    def __init__(self, path: Path) -> None:
+        self.path = path
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self._conn = sqlite3.connect(self.path, check_same_thread=False)
+        self._conn.row_factory = sqlite3.Row
+        self._conn.execute("PRAGMA journal_mode=WAL;")
+        self._conn.execute("PRAGMA foreign_keys=ON;")
+        self._last_audit_hash: str | None = None
+
+    def close(self) -> None:
+        self._conn.close()
+
+    def migrate(self) -> list[str]:
+        self._conn.execute(
+            "CREATE TABLE IF NOT EXISTS schema_migrations (version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)"
+        )
+        applied = {
+            row["version"]
+            for row in self._conn.execute("SELECT version FROM schema_migrations").fetchall()
+        }
+        newly: list[str] = []
+        for sql_path in sorted(MIGRATIONS_DIR.glob("*.sql")):
+            version = sql_path.name
+            if version in applied:
+                continue
+            script = sql_path.read_text(encoding="utf-8")
+            self._conn.executescript(script)
+            self._conn.execute(
+                "INSERT OR IGNORE INTO schema_migrations(version, applied_at) VALUES (?, ?)",
+                (version, utc_now_iso()),
+            )
+            newly.append(version)
+        self._conn.commit()
+        return newly
+
+    def create_session(self, session_id: str, token_hash: str, state: str = "IDLE") -> None:
+        self._conn.execute(
+            "INSERT INTO sessions(session_id, created_at, state, token_hash) VALUES (?, ?, ?, ?)",
+            (session_id, utc_now_iso(), state, token_hash),
+        )
+        self._conn.commit()
+
+    def update_session_state(self, session_id: str, state: str) -> None:
+        self._conn.execute(
+            "UPDATE sessions SET state = ? WHERE session_id = ?",
+            (state, session_id),
+        )
+        self._conn.commit()
+
+    def get_session(self, session_id: str) -> dict[str, Any] | None:
+        row = self._conn.execute(
+            "SELECT * FROM sessions WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
+        return dict(row) if row else None
+
+    def insert_request(self, request: ToolRequest) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO requests(
+              request_id, session_id, action_id, tool_id, requester, expected_risk,
+              arguments_json, idempotency_key, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                request.request_id,
+                request.session_id,
+                request.action_id,
+                request.tool_id,
+                request.requester.value,
+                request.expected_risk.value,
+                json.dumps(request.arguments, ensure_ascii=False, sort_keys=True),
+                request.idempotency_key,
+                request.created_at.isoformat(),
+            ),
+        )
+        self._conn.commit()
+
+    def insert_execution(self, result: ToolResult, session_id: str) -> None:
+        self._conn.execute(
+            """
+            INSERT OR REPLACE INTO executions(
+              action_id, request_id, session_id, tool_id, status, started_at, finished_at,
+              result_json, error_code, error_message
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                result.action_id,
+                result.request_id,
+                session_id,
+                result.tool_id,
+                result.status.value,
+                result.started_at.isoformat(),
+                result.finished_at.isoformat(),
+                json.dumps(result.result, ensure_ascii=False) if result.result is not None else None,
+                result.error_code,
+                result.error_message,
+            ),
+        )
+        self._conn.commit()
+
+    def insert_policy_decision(self, action_id: str, session_id: str, decision: PolicyDecision) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO policy_decisions(
+              action_id, session_id, decision, risk_level, rule_id, reason, created_at, payload_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                action_id,
+                session_id,
+                decision.decision.value,
+                decision.risk_level.value,
+                decision.rule_id,
+                decision.reason,
+                utc_now_iso(),
+                decision.model_dump_json(),
+            ),
+        )
+        self._conn.commit()
+
+    def insert_confirmation(
+        self,
+        *,
+        confirmation_id: str,
+        action_id: str,
+        session_id: str,
+        tool_id: str,
+        argument_hash: str,
+        challenge: str,
+        expires_at: str,
+    ) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO confirmations(
+              confirmation_id, action_id, session_id, tool_id, argument_hash, challenge,
+              expires_at, used, rejected, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 0, 0, ?)
+            """,
+            (
+                confirmation_id,
+                action_id,
+                session_id,
+                tool_id,
+                argument_hash,
+                challenge,
+                expires_at,
+                utc_now_iso(),
+            ),
+        )
+        self._conn.commit()
+
+    def record_audit_event(self, event: EventEnvelope, payload_redacted: dict[str, Any]) -> str:
+        canonical = json.dumps(
+            {
+                "event_id": event.event_id,
+                "event_type": event.event_type,
+                "session_id": event.session_id,
+                "occurred_at": event.occurred_at.isoformat(),
+                "payload": payload_redacted,
+                "previous": self._last_audit_hash,
+            },
+            sort_keys=True,
+            ensure_ascii=False,
+            separators=(",", ":"),
+        )
+        event_hash = "sha256:" + hashlib.sha256(canonical.encode("utf-8")).hexdigest()
+        self._conn.execute(
+            """
+            INSERT INTO audit_events(
+              event_id, session_id, correlation_id, causation_id, event_type, source,
+              occurred_at, payload_redacted_json, previous_event_hash, event_hash
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                event.event_id,
+                event.session_id,
+                event.correlation_id,
+                event.causation_id,
+                event.event_type,
+                event.source,
+                event.occurred_at.isoformat(),
+                json.dumps(payload_redacted, ensure_ascii=False),
+                self._last_audit_hash,
+                event_hash,
+            ),
+        )
+        self._conn.commit()
+        self._last_audit_hash = event_hash
+        return event_hash
+
+    def recent_audit(self, *, session_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        if session_id:
+            rows = self._conn.execute(
+                "SELECT * FROM audit_events WHERE session_id = ? ORDER BY occurred_at DESC LIMIT ?",
+                (session_id, limit),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM audit_events ORDER BY occurred_at DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def insert_error(self, code: str, message: str, session_id: str | None = None, details: dict | None = None) -> str:
+        error_id = new_id("err")
+        self._conn.execute(
+            "INSERT INTO errors(error_id, session_id, occurred_at, code, message, details_json) VALUES (?, ?, ?, ?, ?, ?)",
+            (
+                error_id,
+                session_id,
+                utc_now_iso(),
+                code,
+                message,
+                json.dumps(details or {}, ensure_ascii=False),
+            ),
+        )
+        self._conn.commit()
+        return error_id
+
+
+class AuditSink:
+    def __init__(self, db: Database, redact) -> None:
+        self.db = db
+        self.redact = redact
+
+    async def record_tool_result(
+        self,
+        request: ToolRequest,
+        result: ToolResult,
+        decision: PolicyDecision | None,
+    ) -> None:
+        self.db.insert_execution(result, request.session_id)
+        if decision is not None:
+            self.db.insert_policy_decision(request.action_id, request.session_id, decision)
+        event = EventEnvelope(
+            event_type="audit.tool_result",
+            session_id=request.session_id,
+            correlation_id=request.correlation_id or request.request_id,
+            causation_id=request.request_id,
+            source="persistence",
+            payload=result.model_dump(mode="json"),
+        )
+        self.db.record_audit_event(event, self.redact(result.model_dump(mode="json")))
