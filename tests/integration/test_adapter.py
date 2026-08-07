@@ -1,29 +1,18 @@
 from __future__ import annotations
 
+import asyncio
+import json
 from pathlib import Path
 
 import pytest
 
-from jarvis_core.adapter import SimulatedCursorAdapterClient
-
 
 @pytest.mark.asyncio
-async def test_simulated_adapter_happy_path() -> None:
+async def test_simulated_adapter_v2_happy_path() -> None:
     entry = Path("services/cursor-adapter/src/index.ts")
-    # Prefer built JS if present; otherwise run via npx tsx without shell.
-    tsx = Path("node_modules/tsx/dist/cli.mjs")
-    if tsx.exists():
-        client = SimulatedCursorAdapterClient(tsx, node_bin="node")
-        # Specialized: pass adapter entry as extra via env is awkward; use node --import tsx
-        # Simpler approach: spawn node with tsx registered.
-    # Direct approach using node + tsx binary path script style:
     adapter_cli = Path("node_modules/tsx/dist/cli.mjs")
     if not adapter_cli.exists():
         pytest.skip("tsx not installed yet")
-
-    import asyncio
-    import json
-    import os
 
     proc = await asyncio.create_subprocess_exec(
         "node",
@@ -32,24 +21,47 @@ async def test_simulated_adapter_happy_path() -> None:
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        env={**os.environ, "JARVIS_ADAPTER_MODE": "simulated"},
+        env={**dict(**__import__("os").environ), "JARVIS_CURSOR_MODE": "simulated"},
     )
     assert proc.stdin and proc.stdout
+    # wait ready
+    ready = await asyncio.wait_for(proc.stdout.readline(), timeout=10)
+    assert json.loads(ready.decode())["type"] == "ready"
+
+    exec_id = "exe_test"
     proc.stdin.write(
-        (json.dumps({"type": "start", "run_id": "run_test", "fixture": "happy_path"}) + "\n").encode()
+        (
+            json.dumps(
+                {
+                    "type": "agent.create",
+                    "execution_id": exec_id,
+                    "profile_id": "general-assistant",
+                    "workspace": ".",
+                    "model": {"id": "composer-2.5"},
+                }
+            )
+            + "\n"
+        ).encode()
+    )
+    await proc.stdin.drain()
+    created = json.loads((await asyncio.wait_for(proc.stdout.readline(), timeout=5)).decode())
+    assert created["type"] == "agent.created"
+
+    proc.stdin.write(
+        (json.dumps({"type": "run.send", "execution_id": exec_id, "prompt": "hola mundo"}) + "\n").encode()
     )
     await proc.stdin.drain()
     events = []
     while True:
-        line = await proc.stdout.readline()
+        line = await asyncio.wait_for(proc.stdout.readline(), timeout=5)
         if not line:
             break
         data = json.loads(line.decode())
         events.append(data["type"])
-        if data["type"] in {"done", "error", "cancelled", "timeout"}:
+        if data["type"] in {"response.completed", "run.failed", "run.cancelled", "run.timeout"}:
             break
     proc.terminate()
     await proc.wait()
-    assert "chunk" in events
-    assert "tool_proposals" in events
-    assert "done" in events
+    assert "run.started" in events
+    assert "response.delta" in events
+    assert "response.completed" in events
