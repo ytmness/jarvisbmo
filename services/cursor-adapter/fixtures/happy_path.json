@@ -1,0 +1,25 @@
+{
+  "delay_ms": 2,
+  "events": [
+    {
+      "type": "chunk",
+      "payload": { "text": "Hola, " }
+    },
+    {
+      "type": "chunk",
+      "payload": { "text": "esto es una respuesta simulada." }
+    },
+    {
+      "type": "tool_proposals",
+      "payload": {
+        "proposals": [
+          {
+            "tool_id": "diagnostics.echo",
+            "arguments": { "message": "from-adapter" },
+            "expected_risk": "L0"
+          }
+        ]
+      }
+    }
+  ]
+}

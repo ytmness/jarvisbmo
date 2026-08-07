@@ -1,0 +1,13 @@
+{
+  "delay_ms": 2,
+  "events": [
+    {
+      "type": "chunk",
+      "payload": { "text": "Sin herramientas propuestas." }
+    },
+    {
+      "type": "tool_proposals",
+      "payload": { "proposals": [] }
+    }
+  ]
+}
