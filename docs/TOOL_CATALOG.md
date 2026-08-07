@@ -761,8 +761,15 @@ Rechaza: replace_entire_note, delete, rename, move, bulk_write, path fuera del v
 
 ### 6.14 `graphify.query`
 
-**Descripción:** Consulta el grafo de un repo registrado.  
-**Risk:** L0
+**Descripción:** Consulta el grafo estructural derivado de un proyecto registrado (`ProjectRegistry`).  
+**Risk:** L0  
+**Auth:** Auto  
+
+**Dominio interno:** `CodeGraphService` / `GraphContextPack` (no se registran Tool IDs `graph.*` ni aliases `graphify.explain` / `graphify.path` / `graphify.refresh`).
+
+**Identidad:** `repo_id` == `project_id` (1:1). Cursor solo conoce ids de proyecto, nunca paths arbitrarios.
+
+**Operaciones administrativas fuera de esta tool:** `graph-build` / `graph-update` / `graph-verify` vía CLI diagnóstica. `graphify.refresh` **no** está registrada.
 
 **Input:**
 
@@ -770,15 +777,22 @@ Rechaza: replace_entire_note, delete, rename, move, bulk_write, path fuera del v
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["repo_id", "operation", "query"],
+  "required": ["repo_id", "operation"],
   "properties": {
-    "repo_id": { "type": "string", "maxLength": 64 },
+    "repo_id": { "type": "string", "minLength": 1, "maxLength": 64 },
     "operation": {
       "type": "string",
-      "enum": ["query", "path", "explain"]
+      "enum": ["query", "path", "explain", "neighbors", "dependents", "status"]
     },
     "query": { "type": "string", "minLength": 1, "maxLength": 500 },
     "target": { "type": "string", "maxLength": 500 },
+    "max_nodes": { "type": "integer", "minimum": 1, "maximum": 100, "default": 24 },
+    "max_edges": { "type": "integer", "minimum": 1, "maximum": 200, "default": 40 },
+    "budget_chars": { "type": "integer", "minimum": 256, "maximum": 20000, "default": 6000 },
+    "include_inferred": { "type": "boolean", "default": true },
+    "include_ambiguous": { "type": "boolean", "default": false },
+    "allow_stale": { "type": "boolean", "default": false },
+    "undirected": { "type": "boolean", "default": true },
     "require_commit": {
       "type": "string",
       "pattern": "^[a-fA-F0-9]{7,40}$"
@@ -787,9 +801,24 @@ Rechaza: replace_entire_note, delete, rename, move, bulk_write, path fuera del v
 }
 ```
 
-**Errores:** `DEPENDENCY_DOWN` (graphify ausente), `CONTEXT_STALE` (commit no coincide), `NOT_FOUND` (sin índice; MVP puede devolver instrucción de construir manualmente).
+**Semántica por operation:**
 
-**Nota:** relaciones inferidas se etiquetan como `inferred` en el result; no son prueba de corrección.
+| operation | `query` | `target` |
+|-----------|---------|----------|
+| `query` | texto de búsqueda | opcional |
+| `explain` | label/id del nodo | opcional |
+| `path` | nodo origen | nodo destino (requerido) |
+| `neighbors` | label/id | opcional |
+| `dependents` | label/id | opcional |
+| `status` | omitible | omitible |
+
+**Errores:** `PROJECT_NOT_REGISTERED`, `GRAPHIFY_RUNTIME_NOT_INSTALLED` / `DEPENDENCY_DOWN`, `GRAPH_MISSING` / `NOT_FOUND`, `GRAPH_STALE` / `CONTEXT_STALE`, `GRAPH_INVALID`, `PATH_ESCAPE` (si se intenta path de filesystem), `CANCELLED`, `TIMEOUT`.
+
+**Notas:**
+
+- Lectura L0 ≠ liberación automática de código a Cursor. La liberación pasa por `GraphContextBuilder` / `SourceSnippetService`.
+- Relaciones `INFERRED` se etiquetan; `AMBIGUOUS` se excluyen del ContextPack por defecto.
+- Output de Graphify / `graph.json` se trata como datos derivados no confiables.
 
 ---
 

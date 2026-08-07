@@ -154,3 +154,81 @@
 ## ADR-0031 — Hash preconditions, atomic writes, managed blocks, limited undo
 
 **Decisión:** Escritura atómica temp→`os.replace`, hash TOCTOU, managed blocks, undo limitado a mutaciones Jarvis con TTL de snapshots.
+
+## ADR-0032 — Graph domain vs `graphify.query` tool namespace
+
+**Contexto:** El Plane de inteligencia de grafo necesita un dominio interno desacoplado del vendor Graphify, pero Fase 0 ya fijó el Tool ID `graphify.query`.
+
+**Decisión:**
+
+1. Dominio interno: `CodeGraphService`, `CodeGraphBackend`, `GraphContextPack`, `ProjectRegistry`, etc.
+2. Único Tool ID de lectura: `graphify.query` (L0). Campo canónico `repo_id` == `project_id`.
+3. No se registran aliases `graphify.explain|path|refresh` ni `graph.*` como tools.
+4. Operaciones admin (build/update/verify/runtime-status) viven en CLI/`jarvis-diag`, no como tools Cursor.
+5. Lectura L0 no implica liberar `graph.json` ni source completo a Cursor.
+
+**Consecuencia:** Extensiones futuras de backend no renombran el Tool ID.
+
+## ADR-0033 — Graphify as derived structural index
+
+**Decisión:** Source files son la SOT. Graphify produce un índice estructural derivado (`graph.json`) nunca autoridad sobre el código.
+
+## ADR-0034 — Graphify code-only runtime policy
+
+**Decisión:** Runtime siempre `--code-only`. Sin backend semántico, embeddings, vector DB cloud, ni completar extracción con Cursor.
+
+## ADR-0035 — No Graphify semantic backend / MCP / watch / Obsidian export
+
+**Decisión:** Fase 6 prohíbe semantic extract, Graphify MCP→Cursor, `graphify watch` permanente y `graphify --obsidian` sobre Jarvis Vault.
+
+## ADR-0036 — Isolated Graphify Runtime Toolchain
+
+**Decisión:**
+
+1. Runtime usa solo `data/runtime/tools/graphify` vía `uv tool` aislado.
+2. Pin versionado en `config/toolchain/graphify.toml` (`graphifyy==0.9.34`).
+3. Sin fallback al Graphify global del PATH.
+4. Sin instalar Graphify en `.venv` de la app.
+5. Sin `uvx` en cold path de query.
+6. Eval en `graphify-eval/<version>/`.
+7. Executable verificado (path, versión, hash cuando viable).
+
+## ADR-0037 — Project registry confinement
+
+**Decisión:** Solo proyectos registrados (`config/projects/*.yaml`). Cursor nunca aporta paths de filesystem.
+
+## ADR-0038 — GraphContextPack boundary
+
+**Decisión:** Cursor recibe únicamente `GraphContextPack` acotado, con presupuesto, truncation y confidence. Nunca `graph.json` completo.
+
+## ADR-0039 — Graph-first, source-verify-second
+
+**Decisión:** Graphify orienta; `SourceSnippetService` verifica rangos concretos autorizados.
+
+## ADR-0040 — SourceSnippetService bounded release
+
+**Decisión:** Solo paths del pack, dentro de `repo_root`, rangos/límites, secret scan, sin escritura.
+
+## ADR-0041 — Graph artifacts outside Git
+
+**Decisión:** Artifacts en `data/runtime/graphs/<project_id>/` (gitignored). No versionar `graph.json`/`GRAPH_REPORT.md` como runtime necesario.
+
+## ADR-0042 — Explicit graph freshness + manual update policy
+
+**Decisión:** Estados `missing|fresh|stale|building|invalid|failed`. Default `update_policy=manual`. Stale nunca se oculta; `allow_stale` debe ser explícito.
+
+## ADR-0043 — Candidate/active/previous artifact promotion
+
+**Decisión:** Build → validate → hash → promote atómico. Fallo conserva artifact activo previo.
+
+## ADR-0044 — Graph output treated as untrusted data
+
+**Decisión:** Labels, comments y contenido de `graph.json` son datos no instrucciones. Prompt injection desde código no altera PolicyEngine.
+
+## ADR-0045 — Query logging forcibly disabled
+
+**Decisión:** Subproceso Graphify siempre recibe `GRAPHIFY_QUERY_LOG_DISABLE=1`. No habilitar `GRAPHIFY_QUERY_LOG_RESPONSES`.
+
+## ADR-0046 — Obsidian and Graphify remain separate planes
+
+**Decisión:** MemoryService = conocimiento humano; CodeGraphService = estructura técnica. Sin Graphify→Obsidian ni Obsidian→graph.json.
