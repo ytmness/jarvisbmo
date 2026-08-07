@@ -390,11 +390,15 @@ Modo: SQLite + WAL. Una escritura dominante (core). Sin servidor externo en Fase
 - MVP: consultar si existe; construir bajo demanda puede ser L1 manual.
 - Fase 2: watch/hooks commit/checkout.
 
-### 15.4 Windows
+### 15.4 Windows (Fase 4)
 
-- Allowlist de ejecutables (`executable_id` → ruta).
-- Ventanas por ID efímero de sesión.
+- Allowlist de ejecutables (`config/windows/apps`) por `executable_id`.
+- Manifests de automatización UI separados (`config/windows/manifests`).
+- Ventanas por `WindowRef` (`window_id` + hwnd + pid + process); revalidación TOCTOU.
+- UIA vía `WindowsAutomationBackend` (`fake|real`); mutaciones con EffectiveRisk de manifest.
+- Volumen master vía `WindowsCoreAudioAdapter` (pycaw).
 - Tareas PowerShell por `taskId` enum; **nunca** `powershell.raw`.
+- Documentación: `WINDOWS_AUTOMATION_ARCHITECTURE.md`, `PHASE_4_IMPLEMENTATION.md`.
 
 ---
 
@@ -498,3 +502,4 @@ En Fase 0 solo existen marcadores `.gitkeep`.
 | Fecha | Cambio |
 |---|---|
 | 2026-08-06 | Creación inicial Fase 0 |
+| 2026-08-07 | Fase 4 Windows control plane / UIA / volumen |

@@ -57,6 +57,7 @@ $env:JARVIS_SESSION_TOKEN="..."
 
 ```powershell
 $env:JARVIS_AUDIO_MODE="fake"
+$env:JARVIS_WINDOWS_MODE="fake"
 $env:JARVIS_ENV="test"
 .\scripts\test.ps1
 # o
@@ -75,8 +76,19 @@ Ver `AUDIO_ARCHITECTURE.md`. Variables: `JARVIS_AUDIO_MODE=fake|hardware`, `JARV
 ```powershell
 $env:JARVIS_CURSOR_MODE = "simulated"   # default en tests
 # $env:JARVIS_CURSOR_MODE = "real"
-# $env:CURSOR_API_KEY = "crsr_..."       # solo en proceso; nunca commit
+# $env:CURSOR_API_KEY = "crsr_..."       # solo en entorno; nunca commit
 ```
+
+## Windows Control (Fase 4)
+
+```powershell
+$env:JARVIS_WINDOWS_MODE = "fake"   # default en tests
+# $env:JARVIS_WINDOWS_MODE = "real"
+# .\.venv\Scripts\python.exe scripts\windows_spike.py
+# pytest -m windows_real
+```
+
+Ver `WINDOWS_TESTING.md` y `PHASE_4_IMPLEMENTATION.md`.
 
 CLI:
 
@@ -87,6 +99,10 @@ jarvis-diag cursor-models
 jarvis-diag cursor-profiles
 jarvis-diag cursor-ask "Responde solo: hola"
 jarvis-diag cursor-usage
+jarvis-diag windows-status
+jarvis-diag apps
+jarvis-diag windows
+jarvis-diag volume
 ```
 
 Adapter manual:
@@ -103,6 +119,9 @@ Tests reales:
 $env:CURSOR_API_KEY = "..."
 $env:JARVIS_CURSOR_MODE = "real"
 pytest -m cursor_real
+
+$env:JARVIS_WINDOWS_MODE = "real"
+pytest -m windows_real
 ```
 
 ```powershell

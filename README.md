@@ -8,6 +8,8 @@ Jarvis no es un chatbot con acceso libre al teclado y al mouse. Es una plataform
 
 **Fase 3 — Cursor SDK real, perfiles y orquestación segura.** Adapter NDJSON v2 (`simulated|real`), perfiles `general-assistant` / `developer-assistant`, frontera `ToolProposal`, API `/v1/ai/*`, streaming/cancel/offline tipado. Router Auto detectado en runtime (ausente en Pro+ → fallback `composer-2.5`).
 
+**Fase 4 — Windows Control Plane.** Registry de apps, UIA (`pywinauto`), ventanas (`pywin32`), volumen (`pycaw`), EffectiveRisk por manifest, verificación + ActionReceipt. Modo `JARVIS_WINDOWS_MODE=fake|real`.
+
 Ver [docs/PHASE_3_IMPLEMENTATION.md](docs/PHASE_3_IMPLEMENTATION.md) y [docs/CURSOR_SDK_ARCHITECTURE.md](docs/CURSOR_SDK_ARCHITECTURE.md).
 
 Fase 2 (voz local) permanece operativa.
@@ -25,6 +27,8 @@ Fase 2 (voz local) permanece operativa.
 | [docs/ROADMAP.md](docs/ROADMAP.md) | Fases, esfuerzo y prerrequisitos |
 | [docs/ACCEPTANCE_CRITERIA.md](docs/ACCEPTANCE_CRITERIA.md) | Criterios medibles por fase |
 | [docs/PHASE_3_IMPLEMENTATION.md](docs/PHASE_3_IMPLEMENTATION.md) | Implementación Fase 3 |
+| [docs/PHASE_4_IMPLEMENTATION.md](docs/PHASE_4_IMPLEMENTATION.md) | Implementación Fase 4 |
+| [docs/WINDOWS_AUTOMATION_ARCHITECTURE.md](docs/WINDOWS_AUTOMATION_ARCHITECTURE.md) | Control plane Windows |
 | [docs/CURSOR_SDK_ARCHITECTURE.md](docs/CURSOR_SDK_ARCHITECTURE.md) | SDK y fronteras |
 | [docs/AGENT_PROFILES.md](docs/AGENT_PROFILES.md) | Perfiles de agente |
 | [docs/PHASE_2_IMPLEMENTATION.md](docs/PHASE_2_IMPLEMENTATION.md) | Implementación Fase 2 |
