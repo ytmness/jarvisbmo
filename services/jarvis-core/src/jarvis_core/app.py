@@ -49,6 +49,7 @@ class AppContext:
     pending_requests: dict[str, ToolRequest] = field(default_factory=dict)
     logger: object = None
     audio_services: dict[str, Any] = field(default_factory=dict)
+    ai: Any | None = None
 
     @classmethod
     def create(cls, root: Path | None = None, config: JarvisRuntimeConfig | None = None) -> AppContext:
@@ -90,7 +91,32 @@ class AppContext:
             logger=logger,
             audio_services=audio_services,
         )
+        ctx.ai = ctx._build_ai()
         return ctx
+
+    def _build_ai(self) -> Any:
+        from jarvis_core.ai.adapter_client import CursorAdapterClient
+        from jarvis_core.ai.orchestrator import AiOrchestrator
+
+        mode = os.environ.get("JARVIS_CURSOR_MODE", "simulated").lower()
+        if mode not in {"simulated", "real"}:
+            mode = "simulated"
+        # Never auto-select real without key
+        if mode == "real" and not os.environ.get("CURSOR_API_KEY", "").strip():
+            mode = "simulated"
+        adapter_entry = self.root / "services" / "cursor-adapter" / "src" / "index.ts"
+        client = CursorAdapterClient(
+            adapter_entry=adapter_entry,
+            mode=mode,
+            tsx_cli=self.root / "node_modules" / "tsx" / "dist" / "cli.mjs",
+        )
+        orch = AiOrchestrator(root=self.root, bus=self.bus, adapter=client, db=self.db)
+
+        async def _submit(session_id: str, **kwargs):
+            return await self.submit_tool(session_id, **kwargs)
+
+        orch.submit_tool = _submit
+        return orch
 
     @staticmethod
     def _build_audio_services(root: Path) -> dict[str, Any]:
@@ -163,6 +189,18 @@ class AppContext:
             speech=self.audio_services["speech"],
             model_name=os.environ.get("JARVIS_WHISPER_MODEL", "small"),
         )
+        if self.ai is not None:
+
+            async def _ai_ask(prompt: str) -> dict:
+                return await self.ai.ask(
+                    session_id=session_id,
+                    state_machine=sm,
+                    prompt=prompt,
+                    profile_id=os.environ.get("JARVIS_AI_PROFILE", "general-assistant"),
+                )
+
+            audio.ai_ask = _ai_ask
+
         self.db.create_session(session_id, hash_token(token), state=AssistantState.IDLE.value)
         runtime = SessionRuntime(
             session_id=session_id,

@@ -39,12 +39,14 @@ class AudioPipeline:
     config: AudioCaptureConfig = field(default_factory=AudioCaptureConfig)
     voice_matcher: VoiceConfirmationMatcher = field(default_factory=VoiceConfirmationMatcher)
     half_duplex: bool = True
+    ai_ask: Any | None = None
     _task: asyncio.Task | None = None
     _cancel: asyncio.Event = field(default_factory=asyncio.Event)
     _selected_input: AudioDevice | None = None
     _speaking: bool = False
     last_transcript: str | None = None
     pending_confirmation_action: dict[str, Any] | None = None
+    tts_max_chars: int = 800
 
     async def emit(self, event_type: str, payload: dict[str, Any], correlation_id: str | None = None) -> None:
         await self.bus.publish(
@@ -191,11 +193,36 @@ class AudioPipeline:
                 },
             }
 
-        await self.state_machine.transition(AssistantState.THINKING, reason="simulate_reply")
-        reply = f"Entendí: {(tx.text or '')[:120]}"
-        # Simulated adapter response (no real Cursor)
+        await self.state_machine.transition(AssistantState.THINKING, reason="ai_or_local_reply")
         req_id = new_id("req")
-        await self.state_machine.transition(AssistantState.SPEAKING, reason="tts")
+        reply: str
+        ai_meta: dict[str, Any] | None = None
+        if self.ai_ask is not None:
+            ai_meta = await self.ai_ask(tx.text or "")
+            reply = ai_meta.get("speak_text") or (
+                "El servicio de razonamiento no está disponible."
+                if ai_meta.get("status") == "unavailable"
+                else "Respuesta lista pero demasiado larga para leer en voz alta."
+                if ai_meta.get("truncated_for_tts")
+                else "Listo."
+            )
+            # Orchestrator may already have moved state; normalize before speak
+            if self.state_machine.state == AssistantState.IDLE:
+                await self.state_machine.transition(AssistantState.SPEAKING, reason="tts")
+            elif self.state_machine.state == AssistantState.THINKING:
+                await self.state_machine.transition(AssistantState.SPEAKING, reason="tts")
+            elif self.state_machine.state != AssistantState.SPEAKING:
+                # recover to speaking if possible
+                if self.state_machine.state in {AssistantState.CANCELLED, AssistantState.ERROR}:
+                    await self.state_machine.recover()
+                    await self.state_machine.transition(AssistantState.SPEAKING, reason="tts")
+        else:
+            reply = f"Entendí: {(tx.text or '')[:120]}"
+            await self.state_machine.transition(AssistantState.SPEAKING, reason="tts")
+
+        if len(reply) > self.tts_max_chars:
+            reply = reply[: self.tts_max_chars]
+
         self._speaking = True
         await self.emit("audio.tts.started", {"request_id": req_id, "chars": len(reply)})
         speech = await self.speech.speak(
@@ -208,11 +235,16 @@ class AudioPipeline:
             await self.emit("audio.tts.completed", {"request_id": req_id, "voice": speech.voice_used})
         else:
             await self.emit("audio.tts.failed", {"request_id": req_id, "error_code": speech.error_code})
-        await self.state_machine.transition(AssistantState.IDLE, reason="done")
+        if self.state_machine.state != AssistantState.IDLE:
+            await self.state_machine.transition(AssistantState.IDLE, reason="done")
         return {
             "status": "completed",
             "transcript_chars": len(tx.text or ""),
             "reply_chars": len(reply),
             "speech_status": speech.status.value,
             "rtf": tx.real_time_factor,
+            "ai": {
+                "status": ai_meta.get("status") if ai_meta else "local_echo",
+                "execution_id": ai_meta.get("execution_id") if ai_meta else None,
+            },
         }
