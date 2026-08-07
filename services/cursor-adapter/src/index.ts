@@ -1,83 +1,42 @@
 import * as readline from "node:readline";
-import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { emit, type Incoming } from "./protocol.js";
+import { SimulatedEngine } from "./engines/simulated.js";
+import { safeErrorMessage } from "./redact.js";
 
-type Incoming =
-  | { type: "start"; run_id: string; fixture?: string; prompt?: string; model?: string }
-  | { type: "cancel"; run_id: string };
+const mode = (process.env.JARVIS_CURSOR_MODE ?? "simulated").toLowerCase();
 
-type Outgoing = { type: string; payload: Record<string, unknown> };
+type Engine = {
+  mode: string;
+  status: () => Record<string, unknown>;
+  listModels: (refresh?: boolean) => Promise<Record<string, unknown>>;
+  createAgent: (cmd: any) => Promise<void>;
+  send: (cmd: any) => Promise<void>;
+  toolResult: (cmd: any) => Promise<void>;
+  cancel: (executionId: string) => Promise<void>;
+  dispose: (executionId: string) => Promise<void>;
+};
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const fixturesDir = join(__dirname, "..", "fixtures");
-
-const active = new Map<string, { cancelled: boolean; timer?: NodeJS.Timeout }>();
-
-function emit(msg: Outgoing): void {
-  process.stdout.write(JSON.stringify(msg) + "\n");
+async function loadEngine(): Promise<Engine> {
+  if (mode === "real") {
+    const { RealEngine } = await import("./engines/real.js");
+    return new RealEngine();
+  }
+  return new SimulatedEngine();
 }
 
-function loadFixture(name: string): { events: Outgoing[]; delay_ms?: number } {
-  const raw = readFileSync(join(fixturesDir, `${name}.json`), "utf8");
-  return JSON.parse(raw) as { events: Outgoing[]; delay_ms?: number };
-}
+const enginePromise = loadEngine();
 
-async function sleep(ms: number): Promise<void> {
-  await new Promise((r) => setTimeout(r, ms));
-}
-
-async function runStart(cmd: Extract<Incoming, { type: "start" }>): Promise<void> {
-  const state = { cancelled: false, timer: undefined as NodeJS.Timeout | undefined };
-  active.set(cmd.run_id, state);
-
-  const fixtureName = cmd.fixture ?? "happy_path";
-  if (fixtureName === "timeout") {
+enginePromise
+  .then((engine) => {
+    emit({ type: "ready", payload: { protocol: "v2", mode: engine.mode } });
+  })
+  .catch((err) => {
     emit({
-      type: "model_selected",
-      payload: { run_id: cmd.run_id, model_id: cmd.model ?? "sim-balanced" },
+      type: "provider.unavailable",
+      payload: { error_code: "ENGINE_LOAD_FAILED", error_message: safeErrorMessage(err) },
     });
-    await sleep(30);
-    if (state.cancelled) {
-      emit({ type: "cancelled", payload: { run_id: cmd.run_id } });
-      return;
-    }
-    emit({ type: "timeout", payload: { run_id: cmd.run_id, reason: "simulated_timeout" } });
-    return;
-  }
-  if (fixtureName === "provider_error") {
-    emit({ type: "error", payload: { run_id: cmd.run_id, code: "PROVIDER_ERROR", message: "simulated" } });
-    return;
-  }
-
-  const fixture = loadFixture(fixtureName);
-  emit({
-    type: "model_selected",
-    payload: { run_id: cmd.run_id, model_id: cmd.model ?? "sim-balanced" },
+    emit({ type: "ready", payload: { protocol: "v2", mode: "unavailable" } });
   });
-
-  for (const event of fixture.events) {
-    if (state.cancelled) {
-      emit({ type: "cancelled", payload: { run_id: cmd.run_id } });
-      return;
-    }
-    await sleep(fixture.delay_ms ?? 5);
-    emit({
-      type: event.type,
-      payload: { run_id: cmd.run_id, ...event.payload },
-    });
-  }
-
-  if (state.cancelled) {
-    emit({ type: "cancelled", payload: { run_id: cmd.run_id } });
-    return;
-  }
-  emit({
-    type: "usage",
-    payload: { run_id: cmd.run_id, input_tokens: 12, output_tokens: 34 },
-  });
-  emit({ type: "done", payload: { run_id: cmd.run_id } });
-}
 
 const rl = readline.createInterface({ input: process.stdin, crlfDelay: Infinity });
 
@@ -90,13 +49,53 @@ rl.on("line", (line) => {
     emit({ type: "error", payload: { code: "BAD_JSON", message: "invalid ndjson" } });
     return;
   }
-  if (cmd.type === "cancel") {
-    const st = active.get(cmd.run_id);
-    if (st) st.cancelled = true;
-    emit({ type: "cancelled", payload: { run_id: cmd.run_id } });
-    return;
-  }
-  if (cmd.type === "start") {
-    void runStart(cmd);
-  }
+  void handle(cmd).catch((err) => {
+    emit({
+      type: "error",
+      payload: { code: "HANDLER_ERROR", message: safeErrorMessage(err) },
+    });
+  });
 });
+
+async function handle(cmd: Incoming): Promise<void> {
+  let engine: Engine;
+  try {
+    engine = await enginePromise;
+  } catch {
+    engine = new SimulatedEngine();
+  }
+  switch (cmd.type) {
+    case "hello":
+      emit({ type: "ready", payload: { protocol: "v2", mode: engine.mode } });
+      return;
+    case "status":
+      emit({ type: "status", payload: engine.status() });
+      return;
+    case "models.list": {
+      const payload = await engine.listModels(Boolean(cmd.refresh));
+      emit({ type: "models", payload });
+      return;
+    }
+    case "agent.create":
+      await engine.createAgent(cmd);
+      return;
+    case "run.send":
+      await engine.send(cmd);
+      return;
+    case "tool.result":
+      await engine.toolResult(cmd);
+      return;
+    case "run.cancel":
+      await engine.cancel(cmd.execution_id);
+      return;
+    case "agent.dispose":
+      await engine.dispose(cmd.execution_id);
+      return;
+    case "shutdown":
+      rl.close();
+      process.exit(0);
+      return;
+    default:
+      emit({ type: "error", payload: { code: "UNKNOWN_COMMAND", message: "unsupported" } });
+  }
+}

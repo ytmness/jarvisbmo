@@ -54,6 +54,7 @@ ALLOWED: dict[AssistantState, frozenset[AssistantState]] = {
     ),
     AssistantState.EXECUTING: frozenset(
         {
+            AssistantState.THINKING,
             AssistantState.SPEAKING,
             AssistantState.IDLE,
             AssistantState.WAITING_CONFIRMATION,
