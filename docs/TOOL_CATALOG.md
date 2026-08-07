@@ -66,6 +66,21 @@ Inventario cerrado y tipado de lo que el broker puede ejecutar en el MVP. Si no 
 | 14 | `graphify.query` | L0 | Auto |
 | 15 | `action.undo` | L2 | Verbal |
 
+### 5.1 Tools diagnósticas de Fase 1 (fuera del cupo de 15)
+
+> **ADR-0002:** namespace `diagnostics.*` para desarrollo y pruebas. No cuentan en el cupo de producto. Deshabilitables por configuración en fases posteriores. Implementadas en Fase 1 junto con controles de sesión.
+
+| Tool | Risk | Notas |
+|---|---|---|
+| `system.get_status` | L0 | Control de sesión / health |
+| `audio.stop` | L1 | Control de sesión |
+| `diagnostics.echo` | L0 | Dev-only |
+| `diagnostics.wait` | L0 | Dev-only / timeouts |
+| `diagnostics.fail` | L0 | Dev-only |
+| `diagnostics.require_confirmation` | L2 | Dev-only / flujo L2 |
+
+Las 15 tools de producto **no** están implementadas en Fase 1 (salvo los controles de sesión listados).
+
 ---
 
 ## 6. Definiciones

@@ -270,3 +270,22 @@ Todos los docs de `docs/`. Especialmente PERMISSIONS (F0) y TOOL_CATALOG (F1).
 | Fecha | Cambio |
 |---|---|
 | 2026-08-06 | Creación inicial Fase 0 |
+| 2026-08-06 | Registro de cumplimiento Fase 1 (núcleo local) |
+
+## 18. Registro de cumplimiento Fase 1 (núcleo)
+
+| Criterio del brief Fase 1 | Estado |
+|---|---|
+| Core inicia localmente | Pass |
+| API solo loopback | Pass |
+| Máquina de estados probada | Pass |
+| Tools pasan broker+policy | Pass |
+| Confirmaciones vinculadas | Pass |
+| SQLite vía migraciones | Pass |
+| Adapter simulado stream/cancel | Pass |
+| Contratos Py/TS compatibles | Pass |
+| Logs sanitizan secretos | Pass |
+| Sin shell arbitrario | Pass |
+| Sin Windows/Obsidian/Cursor real | Pass |
+| Tests pasan | Pass |
+| Docs de ejecución | Pass |

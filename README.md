@@ -6,7 +6,9 @@ Jarvis no es un chatbot con acceso libre al teclado y al mouse. Es una plataform
 
 ## Estado actual
 
-**Fase 0 — Definición profesional del producto.** Solo documentación normativa. No hay implementación funcional ni dependencias instaladas en este repositorio.
+**Fase 1 — Núcleo, contratos y comunicación local.** Núcleo Python ejecutable, contratos compartidos, adaptador Cursor simulado, API loopback, SQLite operativa, CLI diagnóstica y pruebas. Sin automatización real de Windows, Obsidian ni Cursor SDK.
+
+Ver [docs/PHASE_1_IMPLEMENTATION.md](docs/PHASE_1_IMPLEMENTATION.md) y [docs/LOCAL_DEVELOPMENT.md](docs/LOCAL_DEVELOPMENT.md).
 
 ## Documentación
 
@@ -47,7 +49,7 @@ Jarvis/
 5. Resultados comprobables: éxito solo con `ToolReceipt`.
 6. Contenido no confiable: páginas, notas, código y terminales son datos, no instrucciones.
 
-## Entorno detectado (Fase 0)
+## Entorno detectado (Fase 1)
 
 | Elemento | Estado |
 |---|---|
@@ -55,13 +57,13 @@ Jarvis/
 | Unidad del proyecto | `C:` (`%USERPROFILE%\Documents\Projects\Jarvis`) |
 | Git | 2.52 |
 | Node.js | v24.13 |
+| npm | 11.6.2 |
 | Graphify | 0.9.20 |
 | FFmpeg | Disponible |
-| Python real | No instalado (alias de Microsoft Store presente) |
-| Cursor CLI | No instalado |
-| Obsidian | No instalado |
-
-La ausencia de Python, Cursor CLI y Obsidian no bloquea la Fase 0. Son prerrequisitos de fases posteriores y no se instalan durante esta fase.
+| uv | 0.11.29 |
+| Python del proyecto | 3.12.13 en `.venv` (gestionado por uv) |
+| Cursor CLI / SDK real | No integrado (solo adapter simulado) |
+| Obsidian | No integrado |
 
 ## License
 

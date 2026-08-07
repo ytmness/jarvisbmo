@@ -169,6 +169,8 @@ sequenceDiagram
 
 Estados UI: `listening` | `thinking` | `awaiting_confirmation` | `executing` | `idle`.
 
+> **Actualización Fase 1 (ADR-0001):** la máquina canónica interna usa nueve estados documentados en [CONTRACTS.md](CONTRACTS.md): `IDLE`, `LISTENING`, `TRANSCRIBING`, `THINKING`, `WAITING_CONFIRMATION`, `EXECUTING`, `SPEAKING`, `CANCELLED`, `ERROR`. La UI puede agruparlos en los cuatro/cinco indicadores anteriores.
+
 Cancelación (`audio.stop`, “detente”, botón): corta TTS, marca acciones pendientes como `cancelled`, cancela runs Cursor activos. **Cancelar ≠ deshacer.**
 
 ---
