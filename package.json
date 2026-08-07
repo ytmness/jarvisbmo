@@ -11,6 +11,6 @@
     "adapter": "npm run start -w @jarvis/cursor-adapter"
   },
   "engines": {
-    "node": ">=20"
+    "node": ">=22.13"
   }
 }

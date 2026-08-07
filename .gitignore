@@ -15,6 +15,12 @@ data/models/whisper/**
 !data/models/whisper/.gitkeep
 data/audio-eval/**
 !data/audio-eval/.gitkeep
+!data/runtime/
+data/runtime/**
+!data/runtime/.gitkeep
+!data/runtime/workspaces/
+data/runtime/workspaces/**
+!data/runtime/workspaces/.gitkeep
 
 # Secrets and credentials
 .env

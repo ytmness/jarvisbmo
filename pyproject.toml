@@ -1,7 +1,7 @@
 [project]
 name = "jarvis"
 version = "0.1.0"
-description = "Jarvis local assistant core — Phase 1"
+description = "Jarvis local assistant core — Phase 3"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -11,6 +11,7 @@ dependencies = [
   "jarvis-policy",
   "jarvis-tool-sdk",
   "jarvis-audio-contracts",
+  "jarvis-ai-contracts",
   "jarvis-audio",
   "jarvis-audio-backends",
   "jarvis-core",
@@ -24,6 +25,7 @@ dependencies = [
 members = [
   "packages/contracts",
   "packages/audio-contracts",
+  "packages/ai-contracts",
   "packages/event-models",
   "packages/state-machine",
   "packages/policy-engine",
@@ -40,6 +42,7 @@ members = [
 [tool.uv.sources]
 jarvis-contracts = { workspace = true }
 jarvis-audio-contracts = { workspace = true }
+jarvis-ai-contracts = { workspace = true }
 jarvis-events = { workspace = true }
 jarvis-state = { workspace = true }
 jarvis-policy = { workspace = true }
@@ -69,5 +72,6 @@ testpaths = ["tests"]
 pythonpath = ["."]
 markers = [
   "hardware: tests requiring microphone/speakers/local models (deselected by default)",
+  "cursor_real: tests that call the real Cursor SDK (deselected by default)",
 ]
-addopts = "-m \"not hardware\""
+addopts = "-m \"not hardware and not cursor_real\""

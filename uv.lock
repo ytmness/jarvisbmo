@@ -5,6 +5,7 @@ requires-python = ">=3.12"
 [manifest]
 members = [
     "jarvis",
+    "jarvis-ai-contracts",
     "jarvis-audio",
     "jarvis-audio-backends",
     "jarvis-audio-contracts",
@@ -506,6 +507,7 @@ name = "jarvis"
 version = "0.1.0"
 source = { virtual = "." }
 dependencies = [
+    { name = "jarvis-ai-contracts" },
     { name = "jarvis-audio" },
     { name = "jarvis-audio-backends" },
     { name = "jarvis-audio-contracts" },
@@ -531,6 +533,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
+    { name = "jarvis-ai-contracts", editable = "packages/ai-contracts" },
     { name = "jarvis-audio", editable = "services/audio-engine" },
     { name = "jarvis-audio-backends", editable = "integrations/audio" },
     { name = "jarvis-audio-contracts", editable = "packages/audio-contracts" },
@@ -552,6 +555,21 @@ dev = [
     { name = "jsonschema", specifier = ">=4.23" },
     { name = "pytest", specifier = ">=8.0" },
     { name = "pytest-asyncio", specifier = ">=0.24" },
+]
+
+[[package]]
+name = "jarvis-ai-contracts"
+version = "0.3.0"
+source = { editable = "packages/ai-contracts" }
+dependencies = [
+    { name = "jarvis-contracts" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jarvis-contracts", editable = "packages/contracts" },
+    { name = "pydantic", specifier = ">=2.8" },
 ]
 
 [[package]]
@@ -638,6 +656,7 @@ version = "0.1.0"
 source = { editable = "services/jarvis-core" }
 dependencies = [
     { name = "fastapi" },
+    { name = "jarvis-ai-contracts" },
     { name = "jarvis-audio" },
     { name = "jarvis-audio-contracts" },
     { name = "jarvis-contracts" },
@@ -652,6 +671,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "fastapi", specifier = ">=0.115" },
+    { name = "jarvis-ai-contracts", editable = "packages/ai-contracts" },
     { name = "jarvis-audio", editable = "services/audio-engine" },
     { name = "jarvis-audio-contracts", editable = "packages/audio-contracts" },
     { name = "jarvis-contracts", editable = "packages/contracts" },

@@ -9,7 +9,11 @@
     "start": "tsx src/index.ts",
     "test": "vitest run"
   },
+  "engines": {
+    "node": ">=22.13"
+  },
   "dependencies": {
+    "@cursor/sdk": "1.0.27",
     "@jarvis/contracts": "0.1.0"
   },
   "devDependencies": {
