@@ -90,3 +90,38 @@
 ## ADR-0020 — `EXECUTING → THINKING`
 
 **Decisión:** Permitir regreso a THINKING tras tool result para que el agente continúe el run.
+
+## ADR-0021 — Canonical Tool IDs and Manifest-Governed UI Mutation Risk
+
+**Decisión:**
+
+1. Los ids de Fase 0 (`window.list`, `window.focus`, `app.open`, `app.close_safe`, `audio.volume.set`, …) permanecen estables.
+2. Los nombres `windows.*` del brief de Fase 4 son conceptuales; no se registran como tool ids ni aliases.
+3. Se evitann aliases duplicados en ToolBroker.
+4. Las capabilities UIA nuevas se agregan primero al catálogo normativo y a PERMISSIONS.
+5. Las mutaciones UIA (`ui.invoke|set_value|select|toggle`) tienen riesgo contextual vía `ApplicationAutomationManifest`.
+6. Default L2; floor L1; nunca L0 para mutantes.
+7. Sin manifest / selector / acción → DENY.
+8. Cursor no participa en la clasificación de riesgo.
+9. `EffectiveRisk` se registra en `PolicyDecision` (`base_tool_risk`, `manifest_risk`, `effective_risk`, `manifest_id`, `manifest_version`).
+10. Routes HTTP `/v1/windows/*` son wrappers tipados hacia `ToolRequest` canónicos, no una segunda capability.
+
+## ADR-0022 — UIA-first Windows stack
+
+**Decisión:** `pywinauto==0.6.9` (backend `uia`) + `pywin32==312` + `comtypes==1.4.16` + `pycaw==20251023`. Sin coordinate automation, sin injection APIs, sin segunda librería UIA de fallback (devolver `UIA_UNAVAILABLE`).
+
+## ADR-0023 — Application allowlist + manifests separados
+
+**Decisión:** `ExecutableRegistry` (qué se puede abrir) ≠ `ApplicationAutomationManifest` (qué controles se pueden automatizar). Abrir ≠ automatizar todos los controles.
+
+## ADR-0024 — HWND/PID revalidation (TOCTOU)
+
+**Decisión:** Antes de ejecutar sobre ventana/elemento: revalidar hwnd+pid+process_name+class. Si cambió → `WINDOW_CHANGED` / `UIA_TARGET_CHANGED`, no ejecutar sobre el nuevo target.
+
+## ADR-0025 — No first-match selectors + sensitive UI redaction
+
+**Decisión:** 0 → NOT_FOUND, 1 → continuar, >1 → AMBIGUOUS. Controles password/credential: `sensitive=true`, nunca leer valores.
+
+## ADR-0026 — Verification required + standard close only
+
+**Decisión:** Side effects requieren `ActionVerifier` (`verified|unverified|failed`); `unverified` ≠ éxito. Cierre solo vía `WM_CLOSE`; diálogo unsaved → `USER_DECISION_REQUIRED`. Apps elevadas → `ELEVATION_REQUIRED` sin auto-elevate. winapp CLI es tools de desarrollo preview, no runtime.

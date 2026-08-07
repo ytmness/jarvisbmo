@@ -51,17 +51,22 @@ L3 y L4 se mantienen conceptualmente separados aunque en el MVP ambos estén **n
 Todas las herramientas L0 y L1 del catálogo MVP, dentro de allowlists:
 
 - `window.list`
+- `window.active`
 - `file.search`
 - `obsidian.search`
 - `obsidian.note.propose`
 - `graphify.query`
 - `cursor.ask`
+- `ui.inspect`
+- `ui.find`
+- `audio.volume.get`
 - `app.open`
 - `window.focus`
 - `file.open`
 - `audio.volume.set` (dentro de caps)
 - `task.run_registered` (solo tasks marcadas L1)
 - `cursor.run.cancel`
+- Acciones UIA mutantes solo cuando `EffectiveRisk = L1` vía manifest revisado (`ui.invoke`/`ui.select`/`ui.toggle`/`ui.set_value` en fixtures inocuos)
 
 Más controles de sesión: health/status y stop/cancel globales.
 
@@ -70,6 +75,7 @@ Más controles de sesión: health/status y stop/cancel globales.
 - `app.close_safe`
 - `obsidian.note.upsert`
 - `action.undo`
+- Acciones UIA mutantes con `EffectiveRisk = L2` (default sin downgrade de manifest)
 
 El usuario debe pronunciar (o escribir) el **challenge exacto**, no un “sí” genérico.
 
@@ -105,22 +111,28 @@ En el MVP: **no hay herramientas L3/L4 registradas**. Si el router detecta inten
 | Tool | Nivel | Auth | Undo strategy |
 |---|---|---|---|
 | `window.list` | L0 | Auto | — |
+| `window.active` | L0 | Auto | — |
 | `file.search` | L0 | Auto | — |
 | `obsidian.search` | L0 | Auto | — |
 | `obsidian.note.propose` | L0 | Auto | — |
 | `graphify.query` | L0 | Auto | — |
 | `cursor.ask` | L0 | Auto | — |
+| `ui.inspect` | L0 | Auto | — |
+| `ui.find` | L0 | Auto | — |
+| `audio.volume.get` | L0 | Auto | — |
 | `app.open` | L1 | Auto | Best-effort close? no; registrar pid |
 | `window.focus` | L1 | Auto | Restaurar foco previo si se capturó |
 | `file.open` | L1 | Auto | — |
 | `audio.volume.set` | L1 | Auto | Restaurar volumen previo |
 | `task.run_registered` | L1* | Auto / L2 si la task lo declara | Según task |
 | `cursor.run.cancel` | L1 | Auto (siempre permitido) | — |
-| `app.close_safe` | L2 | Verbal | No recupera docs no guardados |
+| `ui.invoke` / `ui.set_value` / `ui.select` / `ui.toggle` | manifest** | Según EffectiveRisk | Postcondition del manifest |
+| `app.close_safe` | L2 | Verbal | No recupera docs no guardados; diálogo Save → detener |
 | `obsidian.note.upsert` | L2 | Verbal | Snapshot previo / rewrite |
 | `action.undo` | L2 | Verbal | Ejecuta receta; puede borrar creación propia |
 
-\* Por defecto L1. Una task puede marcarse L2 en el registro (ej. reiniciar servicio de dev que tumba estado).
+\* Por defecto L1. Una task puede marcarse L2 en el registro (ej. reiniciar servicio de dev que tumba estado).  
+\*\* Default L2, floor L1, nunca L0. Sin manifest → DENY (ADR-0021).
 
 ---
 

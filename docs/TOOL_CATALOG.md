@@ -46,25 +46,44 @@ Inventario cerrado y tipado de lo que el broker puede ejecutar en el MVP. Si no 
 
 ---
 
-## 5. Resumen de las 15
+## 5. Resumen de las 15 + extensiones Fase 4
 
-| # | Tool | Risk | Auth |
+Las **15 tools de producto** originales permanecen estables. Fase 4 **extiende** el catálogo con capabilities Windows/UIA/volumen de lectura; no renombra ni crea aliases `windows.*`.
+
+| # | Tool | Risk | Auth | Notas |
+|---|---|---|---|---|
+| 1 | `window.list` | L0 | Auto | Canónica F0 |
+| 2 | `window.focus` | L1 | Auto | Canónica F0 |
+| 3 | `app.open` | L1 | Auto | Canónica F0 |
+| 4 | `app.close_safe` | L2 | Verbal | Canónica F0 |
+| 5 | `file.search` | L0 | Auto | Canónica F0 |
+| 6 | `file.open` | L1 | Auto | Canónica F0 |
+| 7 | `audio.volume.set` | L1 | Auto | Canónica F0 |
+| 8 | `task.run_registered` | L1/L2 | Según task | Canónica F0 |
+| 9 | `cursor.ask` | L0 | Auto | Canónica F0 |
+| 10 | `cursor.run.cancel` | L1 | Auto | Canónica F0 |
+| 11 | `obsidian.search` | L0 | Auto | Canónica F0 |
+| 12 | `obsidian.note.propose` | L0 | Auto | Canónica F0 |
+| 13 | `obsidian.note.upsert` | L2 | Verbal | Canónica F0 |
+| 14 | `graphify.query` | L0 | Auto | Canónica F0 |
+| 15 | `action.undo` | L2 | Verbal | Canónica F0 |
+
+### 5.0 Extensiones Windows / UI Automation (Fase 4)
+
+> **ADR-0021:** ids canónicos F0 se conservan. Los nombres `windows.*` del brief de Fase 4 son conceptuales. Las mutaciones UIA tienen riesgo gobernado por manifest (`default L2`, piso `L1`, sin L0).
+
+| Tool | Risk | Auth | Notas |
 |---|---|---|---|
-| 1 | `window.list` | L0 | Auto |
-| 2 | `window.focus` | L1 | Auto |
-| 3 | `app.open` | L1 | Auto |
-| 4 | `app.close_safe` | L2 | Verbal |
-| 5 | `file.search` | L0 | Auto |
-| 6 | `file.open` | L1 | Auto |
-| 7 | `audio.volume.set` | L1 | Auto |
-| 8 | `task.run_registered` | L1/L2 | Según task |
-| 9 | `cursor.ask` | L0 | Auto |
-| 10 | `cursor.run.cancel` | L1 | Auto |
-| 11 | `obsidian.search` | L0 | Auto |
-| 12 | `obsidian.note.propose` | L0 | Auto |
-| 13 | `obsidian.note.upsert` | L2 | Verbal |
-| 14 | `graphify.query` | L0 | Auto |
-| 15 | `action.undo` | L2 | Verbal |
+| `window.active` | L0 | Auto | Ventana foreground |
+| `audio.volume.get` | L0 | Auto | Lectura master volume |
+| `ui.inspect` | L0 | Auto | Árbol UIA acotado y sanitizado |
+| `ui.find` | L0 | Auto | Resolución de selector estructurado |
+| `ui.invoke` | manifest (default L2, floor L1) | Según EffectiveRisk | Solo si manifest autoriza |
+| `ui.set_value` | manifest (default L2, floor L1) | Según EffectiveRisk | Nunca password/credential |
+| `ui.select` | manifest (default L2, floor L1) | Según EffectiveRisk | |
+| `ui.toggle` | manifest (default L2, floor L1) | Según EffectiveRisk | |
+
+Sin `ApplicationAutomationManifest` aplicable → `DENY`. Cursor nunca propone ni modifica `risk_level`.
 
 ### 5.1 Tools diagnósticas de Fase 1 (fuera del cupo de 15)
 
@@ -316,6 +335,107 @@ El enum inicial es ilustrativo; el registro real vive en config local, pero **nu
 ```
 
 **Política extra:** saltos absolutos que suban más de +30 puntos en una sola acción pueden requerir L2 en config futura; MVP: cap hard 100, soft warning en UI si > 85.
+
+---
+
+### 6.7a `window.active` (Fase 4)
+
+**Descripción:** Devuelve la ventana foreground actual como `WindowRef` sanitizado.  
+**Risk:** L0  
+**Undo:** no
+
+**Input:** `{}` (sin propiedades).
+
+**Resultado:** un `WindowRef` o `null` si no hay ventana usable. Incluye `window_id`, `pid`, `process_name`, `executable_id` si se resuelve, flags de visibilidad/foreground; **no** HWND crudo hacia Cursor ni título completo sensible.
+
+---
+
+### 6.7b `audio.volume.get` (Fase 4)
+
+**Descripción:** Lee el volumen master y estado mute del endpoint de salida por defecto.  
+**Risk:** L0  
+**Undo:** no
+
+**Input:** `{}`.
+
+**Resultado:** `{ "level": 0-100, "muted": boolean }`.
+
+---
+
+### 6.7c `ui.inspect` (Fase 4)
+
+**Descripción:** Inspecciona un subárbol UIA acotado de una ventana.  
+**Risk:** L0  
+**Undo:** no
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["window_id"],
+  "properties": {
+    "window_id": { "type": "string", "pattern": "^win_[A-Za-z0-9_-]+$" },
+    "max_depth": { "type": "integer", "minimum": 1, "maximum": 8, "default": 4 },
+    "max_nodes": { "type": "integer", "minimum": 1, "maximum": 500, "default": 200 }
+  }
+}
+```
+
+**Política:** controles `IsPassword` / credential → `sensitive=true` sin valores. Nunca se lee `ValuePattern` de password. No se persiste el árbol completo.
+
+---
+
+### 6.7d `ui.find` (Fase 4)
+
+**Descripción:** Resuelve un `UISelector` estructurado dentro de una ventana.  
+**Risk:** L0  
+**Undo:** no
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["window_id", "selector"],
+  "properties": {
+    "window_id": { "type": "string", "pattern": "^win_[A-Za-z0-9_-]+$" },
+    "selector": { "type": "object" }
+  }
+}
+```
+
+**Errores:** `UIA_ELEMENT_NOT_FOUND` (0), `UIA_ELEMENT_AMBIGUOUS` (>1). Nunca first-match automático.
+
+---
+
+### 6.7e Acciones UIA mutantes (Fase 4)
+
+Tools: `ui.invoke`, `ui.set_value`, `ui.select`, `ui.toggle`.
+
+**Risk mode:** `manifest` — default L2, floor L1, nunca L0.  
+**Auth:** según `EffectiveRisk` (L1 auto / L2 verbal).  
+**Requisito:** `ExecutableRegistry` + `ApplicationAutomationManifest` válido que autorice selector + acción.
+
+**Input común:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["window_id", "selector"],
+  "properties": {
+    "window_id": { "type": "string", "pattern": "^win_[A-Za-z0-9_-]+$" },
+    "selector": { "type": "object" },
+    "control_id": { "type": "string", "maxLength": 64 },
+    "value": { "type": "string", "maxLength": 4096 }
+  }
+}
+```
+
+`value` solo aplica a `ui.set_value`. Sin manifest → `POLICY_DENIED` / `manifest_missing`. Tras ejecución: verificación obligatoria; `unverified` ≠ éxito.
 
 ---
 
@@ -767,3 +887,4 @@ PERMISSIONS, SECURITY_MODEL, ARCHITECTURE, MEMORY_POLICY, ACCEPTANCE_CRITERIA, P
 | Fecha | Cambio |
 |---|---|
 | 2026-08-06 | Creación inicial Fase 0 |
+| 2026-08-07 | Extensión Fase 4: `window.active`, `audio.volume.get`, `ui.*` (ADR-0021) |

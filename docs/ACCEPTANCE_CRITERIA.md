@@ -171,6 +171,25 @@ Todos los F1-xx Pass (o Waive documentado no-security). F1-20…F1-30 no admiten
 
 ---
 
+## 8b. Fase 4 — Windows control plane y herramientas reales
+
+| ID | Criterio |
+|---|---|
+| F4-01 | Tools canónicas F0 + extensiones documentadas; sin aliases `windows.*` |
+| F4-02 | Cursor propose → Policy → Broker → WindowsAutomationBackend; sin import SDK→pywin* |
+| F4-03 | ExecutableRegistry allowlist; paths/comandos libres DENY |
+| F4-04 | Window identity hwnd+pid+process; revalidación TOCTOU |
+| F4-05 | UIA inspect/find estructurados; ambigüedad rechazada; sensibles redactados |
+| F4-06 | Mutaciones UIA solo con manifest; EffectiveRisk default L2 / floor L1 |
+| F4-07 | `app.open` / `window.focus` / `app.close_safe` reales con verificación |
+| F4-08 | `audio.volume.get/set` reales con readback; volumen restaurado en tests |
+| F4-09 | ActionReceipt + migración 0004; sin árboles/valores UI en SQLite |
+| F4-10 | Marker `windows_real` opt-in; suite default con FakeWindowsBackend |
+| F4-11 | PowerShell/input injection/coordenadas prohibidos y testeados estáticamente |
+| F4-12 | Graphify sin bypasses Policy/Broker; delta documentado vs 806/1617 |
+
+---
+
 ## 9. Plan de pruebas mínimo (Fase 1)
 
 ### 9.1 Unitarias
