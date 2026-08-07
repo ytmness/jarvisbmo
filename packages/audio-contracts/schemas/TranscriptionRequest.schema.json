@@ -1,0 +1,71 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "utterance_id": {
+      "title": "Utterance Id",
+      "type": "string"
+    },
+    "model_name": {
+      "title": "Model Name",
+      "type": "string"
+    },
+    "language": {
+      "default": "es",
+      "title": "Language",
+      "type": "string"
+    },
+    "language_mode": {
+      "default": "fixed",
+      "enum": [
+        "fixed",
+        "auto"
+      ],
+      "title": "Language Mode",
+      "type": "string"
+    },
+    "technical_prompt": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Technical Prompt"
+    },
+    "beam_size": {
+      "default": 1,
+      "maximum": 5,
+      "minimum": 1,
+      "title": "Beam Size",
+      "type": "integer"
+    },
+    "deadline_ms": {
+      "default": 60000,
+      "maximum": 600000,
+      "minimum": 100,
+      "title": "Deadline Ms",
+      "type": "integer"
+    },
+    "cancellation_token": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Cancellation Token"
+    }
+  },
+  "required": [
+    "utterance_id",
+    "model_name"
+  ],
+  "title": "TranscriptionRequest",
+  "type": "object"
+}

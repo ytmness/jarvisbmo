@@ -1,0 +1,109 @@
+{
+  "$defs": {
+    "TranscriptionStatus": {
+      "enum": [
+        "completed",
+        "cancelled",
+        "timeout",
+        "error",
+        "model_missing"
+      ],
+      "title": "TranscriptionStatus",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "utterance_id": {
+      "title": "Utterance Id",
+      "type": "string"
+    },
+    "status": {
+      "$ref": "#/$defs/TranscriptionStatus"
+    },
+    "text": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Text"
+    },
+    "language": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Language"
+    },
+    "audio_duration_ms": {
+      "default": 0,
+      "title": "Audio Duration Ms",
+      "type": "integer"
+    },
+    "inference_duration_ms": {
+      "default": 0,
+      "title": "Inference Duration Ms",
+      "type": "integer"
+    },
+    "real_time_factor": {
+      "anyOf": [
+        {
+          "type": "number"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Real Time Factor"
+    },
+    "segments": {
+      "items": {
+        "additionalProperties": true,
+        "type": "object"
+      },
+      "title": "Segments",
+      "type": "array"
+    },
+    "error_code": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error Code"
+    },
+    "error_message": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Error Message"
+    }
+  },
+  "required": [
+    "utterance_id",
+    "status"
+  ],
+  "title": "TranscriptionResult",
+  "type": "object"
+}

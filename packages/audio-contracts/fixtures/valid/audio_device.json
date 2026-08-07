@@ -1,0 +1,1 @@
+{"device_id":"dev_in_1","name":"Fake Mic","host_api":"fake","max_input_channels":1,"max_output_channels":0,"default_sample_rate":16000,"kind":"input","available":true,"signature":"fake|Fake Mic|in1|16000","index_hint":0}

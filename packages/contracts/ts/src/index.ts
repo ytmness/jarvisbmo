@@ -106,3 +106,5 @@ export const EventEnvelopeSchema = z
     payload: z.record(z.unknown()),
   })
   .strict();
+
+export * from "./audio";
