@@ -2,7 +2,7 @@
 
 **Estado:** Normativo (Fase 0)  
 **Propietario:** ArchStack LLC  
-**Última revisión:** 2026-08-06
+**Última revisión:** 2026-08-07
 
 ---
 
@@ -12,11 +12,11 @@ Definir qué se recuerda, dónde se guarda, por cuánto tiempo y con qué garant
 
 | Memoria | Almacén | Inspeccionable por humano | Mutabilidad |
 |---|---|---|---|
-| Humana | Obsidian Markdown | Sí (primera clase) | L2 + confirmación |
+| Humana | Obsidian Markdown (fuera del repo) | Sí (primera clase) | L2 + confirmación (`obsidian.note.upsert`) |
 | Operativa | SQLite | Vía UI/export auditoría | Automática (sistema) |
 | Estructural | Graphify artifacts | Reportes/JSON | Rebuild/update controlado |
 
-Este documento se centra en la memoria humana y las reglas de retención/redacción de la operativa. Graphify se cubre en lo necesario para no contaminar notas con inferencias presentadas como hechos.
+Fase 5 implementa el plano humano vía `MemoryBackend` / `ContextPack`. Ver `MEMORY_ARCHITECTURE.md`.
 
 ---
 
@@ -344,3 +344,4 @@ PRODUCT_SPEC, TOOL_CATALOG (`obsidian.*`, `action.undo`), PERMISSIONS, SECURITY_
 | Fecha | Cambio |
 |---|---|
 | 2026-08-06 | Creación inicial Fase 0 |
+| 2026-08-07 | Alineación Fase 5: MemoryBackend, ContextPack, sin auto-memoria |

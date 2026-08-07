@@ -10,6 +10,8 @@ Jarvis no es un chatbot con acceso libre al teclado y al mouse. Es una plataform
 
 **Fase 4 — Windows Control Plane.** Registry de apps, UIA (`pywinauto`), ventanas (`pywin32`), volumen (`pycaw`), EffectiveRisk por manifest, verificación + ActionReceipt. Modo `JARVIS_WINDOWS_MODE=fake|real`.
 
+**Fase 5 — Memory Plane.** Vault Markdown fuera del repo, `MemoryBackend`, FTS5 local, ContextPack, proposals/commits atómicos bajo `obsidian.*` + `action.undo`. Obsidian opcional.
+
 Ver [docs/PHASE_3_IMPLEMENTATION.md](docs/PHASE_3_IMPLEMENTATION.md) y [docs/CURSOR_SDK_ARCHITECTURE.md](docs/CURSOR_SDK_ARCHITECTURE.md).
 
 Fase 2 (voz local) permanece operativa.
@@ -28,6 +30,8 @@ Fase 2 (voz local) permanece operativa.
 | [docs/ACCEPTANCE_CRITERIA.md](docs/ACCEPTANCE_CRITERIA.md) | Criterios medibles por fase |
 | [docs/PHASE_3_IMPLEMENTATION.md](docs/PHASE_3_IMPLEMENTATION.md) | Implementación Fase 3 |
 | [docs/PHASE_4_IMPLEMENTATION.md](docs/PHASE_4_IMPLEMENTATION.md) | Implementación Fase 4 |
+| [docs/PHASE_5_IMPLEMENTATION.md](docs/PHASE_5_IMPLEMENTATION.md) | Implementación Fase 5 |
+| [docs/MEMORY_ARCHITECTURE.md](docs/MEMORY_ARCHITECTURE.md) | Plano de memoria humana |
 | [docs/WINDOWS_AUTOMATION_ARCHITECTURE.md](docs/WINDOWS_AUTOMATION_ARCHITECTURE.md) | Control plane Windows |
 | [docs/CURSOR_SDK_ARCHITECTURE.md](docs/CURSOR_SDK_ARCHITECTURE.md) | SDK y fronteras |
 | [docs/AGENT_PROFILES.md](docs/AGENT_PROFILES.md) | Perfiles de agente |

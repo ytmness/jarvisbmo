@@ -90,6 +90,20 @@ $env:JARVIS_WINDOWS_MODE = "fake"   # default en tests
 
 Ver `WINDOWS_TESTING.md` y `PHASE_4_IMPLEMENTATION.md`.
 
+## Memory / Obsidian (Fase 5)
+
+```powershell
+$env:JARVIS_MEMORY_MODE = "fake"       # default en tests
+# $env:JARVIS_MEMORY_MODE = "markdown"
+# $env:JARVIS_MEMORY_VAULT_PATH = "$env:USERPROFILE\Documents\Jarvis Vault"
+# jarvis-diag memory-init
+# jarvis-diag memory-search "Graphify"
+# pytest -m memory_real
+# pytest -m obsidian_real
+```
+
+Ver `MEMORY_TESTING.md` y `PHASE_5_IMPLEMENTATION.md`.
+
 CLI:
 
 ```powershell
