@@ -10,6 +10,9 @@ dependencies = [
   "jarvis-state",
   "jarvis-policy",
   "jarvis-tool-sdk",
+  "jarvis-audio-contracts",
+  "jarvis-audio",
+  "jarvis-audio-backends",
   "jarvis-core",
   "jarvis-diagnostics-cli",
   "jarvis-windows",
@@ -20,24 +23,30 @@ dependencies = [
 [tool.uv.workspace]
 members = [
   "packages/contracts",
+  "packages/audio-contracts",
   "packages/event-models",
   "packages/state-machine",
   "packages/policy-engine",
   "packages/tool-sdk",
   "services/jarvis-core",
+  "services/audio-engine",
   "apps/diagnostics-cli",
   "integrations/windows",
   "integrations/obsidian",
   "integrations/graphify",
+  "integrations/audio",
 ]
 
 [tool.uv.sources]
 jarvis-contracts = { workspace = true }
+jarvis-audio-contracts = { workspace = true }
 jarvis-events = { workspace = true }
 jarvis-state = { workspace = true }
 jarvis-policy = { workspace = true }
 jarvis-tool-sdk = { workspace = true }
 jarvis-core = { workspace = true }
+jarvis-audio = { workspace = true }
+jarvis-audio-backends = { workspace = true }
 jarvis-diagnostics-cli = { workspace = true }
 jarvis-windows = { workspace = true }
 jarvis-obsidian = { workspace = true }
@@ -58,3 +67,7 @@ package = false
 asyncio_mode = "auto"
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = [
+  "hardware: tests requiring microphone/speakers/local models (deselected by default)",
+]
+addopts = "-m \"not hardware\""
