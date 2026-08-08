@@ -9,10 +9,13 @@ members = [
     "jarvis-audio",
     "jarvis-audio-backends",
     "jarvis-audio-contracts",
+    "jarvis-commands",
     "jarvis-contracts",
     "jarvis-core",
+    "jarvis-developer-contracts",
     "jarvis-diagnostics-cli",
     "jarvis-events",
+    "jarvis-git",
     "jarvis-graph-contracts",
     "jarvis-graphify-integration",
     "jarvis-memory-contracts",
@@ -523,10 +526,13 @@ dependencies = [
     { name = "jarvis-audio" },
     { name = "jarvis-audio-backends" },
     { name = "jarvis-audio-contracts" },
+    { name = "jarvis-commands" },
     { name = "jarvis-contracts" },
     { name = "jarvis-core" },
+    { name = "jarvis-developer-contracts" },
     { name = "jarvis-diagnostics-cli" },
     { name = "jarvis-events" },
+    { name = "jarvis-git" },
     { name = "jarvis-graph-contracts" },
     { name = "jarvis-graphify-integration" },
     { name = "jarvis-memory-contracts" },
@@ -552,10 +558,13 @@ requires-dist = [
     { name = "jarvis-audio", editable = "services/audio-engine" },
     { name = "jarvis-audio-backends", editable = "integrations/audio" },
     { name = "jarvis-audio-contracts", editable = "packages/audio-contracts" },
+    { name = "jarvis-commands", editable = "integrations/commands" },
     { name = "jarvis-contracts", editable = "packages/contracts" },
     { name = "jarvis-core", editable = "services/jarvis-core" },
+    { name = "jarvis-developer-contracts", editable = "packages/developer-contracts" },
     { name = "jarvis-diagnostics-cli", editable = "apps/diagnostics-cli" },
     { name = "jarvis-events", editable = "packages/event-models" },
+    { name = "jarvis-git", editable = "integrations/git" },
     { name = "jarvis-graph-contracts", editable = "packages/graph-contracts" },
     { name = "jarvis-graphify-integration", editable = "integrations/graphify" },
     { name = "jarvis-memory-contracts", editable = "packages/memory-contracts" },
@@ -658,6 +667,21 @@ requires-dist = [
 ]
 
 [[package]]
+name = "jarvis-commands"
+version = "0.7.0"
+source = { editable = "integrations/commands" }
+dependencies = [
+    { name = "jarvis-developer-contracts" },
+    { name = "pyyaml" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jarvis-developer-contracts", editable = "packages/developer-contracts" },
+    { name = "pyyaml", specifier = ">=6.0" },
+]
+
+[[package]]
 name = "jarvis-contracts"
 version = "0.1.0"
 source = { editable = "packages/contracts" }
@@ -677,8 +701,11 @@ dependencies = [
     { name = "jarvis-ai-contracts" },
     { name = "jarvis-audio" },
     { name = "jarvis-audio-contracts" },
+    { name = "jarvis-commands" },
     { name = "jarvis-contracts" },
+    { name = "jarvis-developer-contracts" },
     { name = "jarvis-events" },
+    { name = "jarvis-git" },
     { name = "jarvis-graph-contracts" },
     { name = "jarvis-graphify-integration" },
     { name = "jarvis-memory-contracts" },
@@ -699,8 +726,11 @@ requires-dist = [
     { name = "jarvis-ai-contracts", editable = "packages/ai-contracts" },
     { name = "jarvis-audio", editable = "services/audio-engine" },
     { name = "jarvis-audio-contracts", editable = "packages/audio-contracts" },
+    { name = "jarvis-commands", editable = "integrations/commands" },
     { name = "jarvis-contracts", editable = "packages/contracts" },
+    { name = "jarvis-developer-contracts", editable = "packages/developer-contracts" },
     { name = "jarvis-events", editable = "packages/event-models" },
+    { name = "jarvis-git", editable = "integrations/git" },
     { name = "jarvis-graph-contracts", editable = "packages/graph-contracts" },
     { name = "jarvis-graphify-integration", editable = "integrations/graphify" },
     { name = "jarvis-memory-contracts", editable = "packages/memory-contracts" },
@@ -713,6 +743,21 @@ requires-dist = [
     { name = "pydantic", specifier = ">=2.8" },
     { name = "pyyaml", specifier = ">=6.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30" },
+]
+
+[[package]]
+name = "jarvis-developer-contracts"
+version = "0.7.0"
+source = { editable = "packages/developer-contracts" }
+dependencies = [
+    { name = "jarvis-contracts" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "jarvis-contracts", editable = "packages/contracts" },
+    { name = "pydantic", specifier = ">=2.8" },
 ]
 
 [[package]]
@@ -744,6 +789,17 @@ requires-dist = [
     { name = "jarvis-contracts", editable = "packages/contracts" },
     { name = "pydantic", specifier = ">=2.8" },
 ]
+
+[[package]]
+name = "jarvis-git"
+version = "0.7.0"
+source = { editable = "integrations/git" }
+dependencies = [
+    { name = "jarvis-developer-contracts" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "jarvis-developer-contracts", editable = "packages/developer-contracts" }]
 
 [[package]]
 name = "jarvis-graph-contracts"

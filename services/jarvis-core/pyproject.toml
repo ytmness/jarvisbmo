@@ -16,8 +16,11 @@ dependencies = [
   "jarvis-windows",
   "jarvis-memory-contracts",
   "jarvis-graph-contracts",
+  "jarvis-developer-contracts",
   "jarvis-obsidian",
   "jarvis-graphify-integration",
+  "jarvis-git",
+  "jarvis-commands",
   "fastapi>=0.115",
   "uvicorn[standard]>=0.30",
   "pydantic>=2.8",
@@ -40,8 +43,11 @@ jarvis-windows-contracts = { workspace = true }
 jarvis-windows = { workspace = true }
 jarvis-memory-contracts = { workspace = true }
 jarvis-graph-contracts = { workspace = true }
+jarvis-developer-contracts = { workspace = true }
 jarvis-obsidian = { workspace = true }
 jarvis-graphify-integration = { workspace = true }
+jarvis-git = { workspace = true }
+jarvis-commands = { workspace = true }
 
 [build-system]
 requires = ["hatchling"]
