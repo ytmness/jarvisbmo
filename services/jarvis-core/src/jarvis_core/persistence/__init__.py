@@ -358,6 +358,117 @@ class Database:
         )
         self._conn.commit()
 
+    def record_developer_session(self, session_dict: dict[str, Any]) -> None:
+        """Upsert developer session metadata (no source/diff/prompts/secrets)."""
+        source_json = session_dict.get("source_json")
+        if source_json is not None and not isinstance(source_json, str):
+            source_json = json.dumps(source_json, ensure_ascii=False, sort_keys=True)
+        updated_at = session_dict.get("updated_at") or utc_now_iso()
+        self._conn.execute(
+            """
+            INSERT INTO developer_sessions(
+              session_id, project_id, status, base_commit, worktree_branch, change_plan_id,
+              plan_hash, confirmation_id, candidate_id, diff_hash, changed_file_count,
+              source_json, created_at, expires_at, updated_at, last_error
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(session_id) DO UPDATE SET
+              project_id=excluded.project_id,
+              status=excluded.status,
+              base_commit=excluded.base_commit,
+              worktree_branch=excluded.worktree_branch,
+              change_plan_id=excluded.change_plan_id,
+              plan_hash=excluded.plan_hash,
+              confirmation_id=excluded.confirmation_id,
+              candidate_id=excluded.candidate_id,
+              diff_hash=excluded.diff_hash,
+              changed_file_count=excluded.changed_file_count,
+              source_json=excluded.source_json,
+              expires_at=excluded.expires_at,
+              updated_at=excluded.updated_at,
+              last_error=excluded.last_error
+            """,
+            (
+                session_dict["session_id"],
+                session_dict["project_id"],
+                session_dict["status"],
+                session_dict.get("base_commit"),
+                session_dict.get("worktree_branch"),
+                session_dict.get("change_plan_id"),
+                session_dict.get("plan_hash"),
+                session_dict.get("confirmation_id"),
+                session_dict.get("candidate_id"),
+                session_dict.get("diff_hash"),
+                int(session_dict.get("changed_file_count") or 0),
+                source_json,
+                session_dict.get("created_at") or updated_at,
+                session_dict.get("expires_at"),
+                updated_at,
+                session_dict.get("last_error"),
+            ),
+        )
+        self._conn.commit()
+
+    def record_developer_validation(self, session_id: str, result_dict: dict[str, Any]) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO developer_validation_results(
+              session_id, step, passed, command_id, summary, exit_code, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session_id,
+                str(result_dict.get("step") or ""),
+                1 if result_dict.get("passed") else 0,
+                result_dict.get("command_id"),
+                (result_dict.get("summary") or "")[:500],
+                result_dict.get("exit_code"),
+                result_dict.get("created_at") or utc_now_iso(),
+            ),
+        )
+        self._conn.commit()
+
+    def record_developer_review(self, session_id: str, review_dict: dict[str, Any]) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO developer_reviews(
+              session_id, review_id, blocking, summary, finding_count, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?)
+            ON CONFLICT(session_id) DO UPDATE SET
+              review_id=excluded.review_id,
+              blocking=excluded.blocking,
+              summary=excluded.summary,
+              finding_count=excluded.finding_count,
+              created_at=excluded.created_at
+            """,
+            (
+                session_id,
+                str(review_dict.get("review_id") or ""),
+                1 if review_dict.get("blocking") else 0,
+                (review_dict.get("summary") or "")[:500],
+                int(review_dict.get("finding_count") or 0),
+                review_dict.get("created_at") or utc_now_iso(),
+            ),
+        )
+        self._conn.commit()
+
+    def get_developer_session(self, session_id: str) -> dict[str, Any] | None:
+        row = self._conn.execute(
+            "SELECT * FROM developer_sessions WHERE session_id = ?",
+            (session_id,),
+        ).fetchone()
+        return dict(row) if row else None
+
+    def list_developer_sessions(self, limit: int = 50) -> list[dict[str, Any]]:
+        rows = self._conn.execute(
+            """
+            SELECT * FROM developer_sessions
+            ORDER BY updated_at DESC
+            LIMIT ?
+            """,
+            (int(limit),),
+        ).fetchall()
+        return [dict(r) for r in rows]
+
 
 class AuditSink:
     def __init__(self, db: Database, redact) -> None:

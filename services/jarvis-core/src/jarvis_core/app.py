@@ -27,6 +27,46 @@ def hash_token(token: str) -> str:
     return hashlib.sha256(token.encode("utf-8")).hexdigest()
 
 
+def _developer_session_row(session: Any) -> dict[str, Any]:
+    """Metadata-only row for developer_sessions (no source/diff/prompts)."""
+    import json
+    from datetime import datetime, timezone
+
+    plan = getattr(session, "change_plan", None)
+    grant = getattr(session, "scope_grant", None)
+    candidate = getattr(session, "candidate", None)
+    usage = getattr(session, "usage", None)
+    now = datetime.now(timezone.utc).isoformat()
+    created = getattr(session, "created_at", None)
+    expires = getattr(session, "expires_at", None)
+    status = getattr(session, "status", None)
+    return {
+        "session_id": session.session_id,
+        "project_id": session.project_id,
+        "status": status.value if hasattr(status, "value") else str(status),
+        "base_commit": getattr(session, "base_commit", None) or None,
+        "worktree_branch": getattr(session, "worktree_branch", None) or None,
+        "change_plan_id": getattr(session, "change_plan_id", None),
+        "plan_hash": getattr(plan, "plan_hash", None) if plan else None,
+        "confirmation_id": getattr(grant, "confirmation_id", None) if grant else None,
+        "candidate_id": getattr(session, "candidate_change_set_id", None),
+        "diff_hash": getattr(candidate, "diff_hash", None) if candidate else None,
+        "changed_file_count": len(getattr(candidate, "changed_files", []) or []) if candidate else 0,
+        "source_json": json.dumps(
+            {
+                "source_dirty": bool(getattr(session, "source_dirty", False)),
+                "usage": usage.model_dump(mode="json") if usage is not None and hasattr(usage, "model_dump") else {},
+            },
+            ensure_ascii=False,
+            sort_keys=True,
+        ),
+        "created_at": created.isoformat() if hasattr(created, "isoformat") else (created or now),
+        "expires_at": expires.isoformat() if hasattr(expires, "isoformat") else expires,
+        "updated_at": now,
+        "last_error": getattr(session, "last_error", None),
+    }
+
+
 @dataclass
 class SessionRuntime:
     session_id: str
@@ -55,6 +95,7 @@ class AppContext:
     memory: Any | None = None
     action_registry: Any | None = None
     code_graph: Any | None = None
+    developer: Any | None = None
 
     @classmethod
     def create(cls, root: Path | None = None, config: JarvisRuntimeConfig | None = None) -> AppContext:
@@ -86,6 +127,9 @@ class AppContext:
         windows_service, risk_resolver, windows_registry = cls._build_windows(root, bus)
         memory_service, action_registry, memory_registry = cls._build_memory(root, bus)
         code_graph_service, graph_registry = cls._build_code_graph(root, bus)
+        developer_service, developer_registry = cls._build_developer(
+            root, bus, db, code_graph=code_graph_service
+        )
 
         from jarvis_core.windows_control.tools import merge_registries
 
@@ -94,6 +138,7 @@ class AppContext:
             windows_registry,
             memory_registry,
             graph_registry,
+            developer_registry,
         )
 
         ctx = cls(
@@ -111,6 +156,7 @@ class AppContext:
             memory=memory_service,
             action_registry=action_registry,
             code_graph=code_graph_service,
+            developer=developer_service,
         )
         ctx.ai = ctx._build_ai()
         return ctx
@@ -141,6 +187,83 @@ class AppContext:
         service_holder["service"] = service
         tools = build_graph_registry(service)
         return service, tools
+
+    @staticmethod
+    def _build_developer(
+        root: Path,
+        bus: InMemoryEventBus,
+        db: Database,
+        *,
+        code_graph: Any | None = None,
+    ) -> tuple[Any, Any]:
+        from jarvis_commands import CommandRegistry, FakeCommandRunner, SafeCommandRunner
+        from jarvis_contracts.models import EventEnvelope as Evt
+        from jarvis_core.code_graph.projects import ProjectRegistry
+        from jarvis_core.developer.orchestrator import DeveloperOrchestrator
+        from jarvis_core.developer.tools import build_developer_registry
+        from jarvis_core.developer.workspace import AgentWorkspaceService, DeveloperWorkspaceService
+        from jarvis_git import FakeGitBackend, GitCommandBackend
+
+        project_registry = (
+            code_graph.registry
+            if code_graph is not None and getattr(code_graph, "registry", None)
+            else ProjectRegistry.load(root)
+        )
+
+        git_mode = os.environ.get("JARVIS_GIT_MODE", "").lower()
+        if not git_mode:
+            git_mode = "fake" if os.environ.get("PYTEST_CURRENT_TEST") else "real"
+        git = FakeGitBackend() if git_mode == "fake" else GitCommandBackend()
+
+        cmd_mode = os.environ.get("JARVIS_COMMAND_MODE", "").lower()
+        if not cmd_mode:
+            cmd_mode = "fake" if os.environ.get("PYTEST_CURRENT_TEST") else "safe"
+        if cmd_mode == "fake":
+            commands: Any = FakeCommandRunner()
+        else:
+            merged: dict[str, Any] = {}
+            candidates = [root / "config" / "commands.yaml"]
+            projects_dir = root / "config" / "projects"
+            if projects_dir.is_dir():
+                candidates.extend(sorted(projects_dir.glob("**/commands.yaml")))
+            for path in candidates:
+                if path.is_file():
+                    loaded = CommandRegistry.load(path)
+                    merged.update(loaded.commands)
+            commands = SafeCommandRunner(CommandRegistry(merged))
+
+        workspace = DeveloperWorkspaceService(git)
+        agent_workspace = AgentWorkspaceService()
+        holder: dict[str, Any] = {}
+
+        async def emit(event_type: str, payload: dict[str, Any]) -> None:
+            await bus.publish(
+                Evt(
+                    event_type=event_type,
+                    session_id=payload.get("session_id"),
+                    source="core",
+                    payload=payload,
+                )
+            )
+            orch: DeveloperOrchestrator | None = holder.get("orchestrator")
+            sid = payload.get("session_id")
+            if orch is not None and sid and sid in orch._sessions:
+                session = orch._sessions[sid]
+                db.record_developer_session(_developer_session_row(session))
+
+        orchestrator = DeveloperOrchestrator(
+            registry=project_registry,
+            git=git,
+            commands=commands,
+            workspace=workspace,
+            agent_workspace=agent_workspace,
+            code_graph=code_graph,
+            emit=emit,
+            repo_root=root,
+        )
+        holder["orchestrator"] = orchestrator
+        tools = build_developer_registry(orchestrator)
+        return orchestrator, tools
 
     @staticmethod
     def _build_memory(root: Path, bus: InMemoryEventBus) -> tuple[Any, Any, Any]:

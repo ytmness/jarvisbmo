@@ -8,7 +8,7 @@ from pydantic import BaseModel, Field
 
 from jarvis_contracts.enums import AssistantState, RiskLevel
 from jarvis_contracts.models import EventEnvelope
-from jarvis_core.app import AppContext
+from jarvis_core.app import AppContext, _developer_session_row
 
 
 class CreateSessionResponse(BaseModel):
@@ -625,6 +625,309 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
         if ctx.code_graph is None:
             return {"ok": False, "error": "unavailable"}
         return {"ok": True, "manifest": await ctx.code_graph.build(project_id, force=force)}
+
+    # --- Developer Mode Phase 7 ---
+    def _require_developer() -> Any:
+        if ctx.developer is None:
+            raise HTTPException(status_code=503, detail="developer mode unavailable")
+        return ctx.developer
+
+    def _deny_arbitrary_inputs(body: dict[str, Any]) -> None:
+        for banned in ("repo_path", "command", "shell", "cwd", "argv"):
+            if banned in body:
+                raise HTTPException(status_code=400, detail=f"{banned} is not allowed")
+
+    def _session_public(session: Any) -> dict[str, Any]:
+        plan = session.change_plan
+        grant = session.scope_grant
+        return {
+            "session_id": session.session_id,
+            "project_id": session.project_id,
+            "status": session.status.value,
+            "base_commit": session.base_commit,
+            "base_branch": session.base_branch,
+            "worktree_branch": session.worktree_branch,
+            "change_plan_id": session.change_plan_id,
+            "plan_hash": plan.plan_hash if plan else None,
+            "confirmation_id": grant.confirmation_id if grant else None,
+            "candidate_id": session.candidate_change_set_id,
+            "source_dirty": session.source_dirty,
+            "last_error": session.last_error,
+            "created_at": session.created_at.isoformat() if session.created_at else None,
+            "expires_at": session.expires_at.isoformat() if session.expires_at else None,
+        }
+
+    @app.get("/v1/developer/status")
+    async def developer_status(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        dev = _require_developer()
+        return {"available": True, **dev.status()}
+
+    @app.get("/v1/developer/projects")
+    async def developer_projects(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        dev = _require_developer()
+        return {"projects": dev.list_projects()}
+
+    @app.get("/v1/developer/sessions")
+    async def developer_sessions(
+        session_id: str = Depends(require_session), limit: int = 50
+    ) -> dict[str, Any]:
+        dev = _require_developer()
+        live = [_session_public(s) for s in dev.list_sessions()]
+        stored = ctx.db.list_developer_sessions(limit=limit)
+        return {"sessions": live, "stored": stored}
+
+    @app.get("/v1/developer/sessions/{dev_session_id}")
+    async def developer_session_get(
+        dev_session_id: str, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        from jarvis_developer_contracts.errors import DeveloperError
+
+        dev = _require_developer()
+        try:
+            session = dev.get_session(dev_session_id)
+        except DeveloperError as exc:
+            row = ctx.db.get_developer_session(dev_session_id)
+            if row:
+                return {"session": row, "live": False}
+            raise HTTPException(status_code=404, detail={"error": exc.code.value, "message": exc.message}) from exc
+        plan = session.change_plan
+        return {
+            "live": True,
+            "session": _session_public(session),
+            "change_plan": plan.model_dump(mode="json") if plan else None,
+            "grant": session.scope_grant.model_dump(mode="json") if session.scope_grant else None,
+        }
+
+    @app.post("/v1/developer/plan")
+    async def developer_plan(
+        body: dict[str, Any], session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        _deny_arbitrary_inputs(body)
+        args = {
+            "project_id": body.get("project_id"),
+            "request": body.get("request"),
+        }
+        if body.get("planner_model"):
+            args["planner_model"] = body.get("planner_model")
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="developer.plan.request",
+            arguments=args,
+            expected_risk=RiskLevel.L0,
+        )
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/developer/sessions/{dev_session_id}/approve")
+    async def developer_approve(
+        dev_session_id: str,
+        body: dict[str, Any],
+        session_id: str = Depends(require_session),
+    ) -> dict[str, Any]:
+        _deny_arbitrary_inputs(body)
+        args: dict[str, Any] = {
+            "session_id": dev_session_id,
+            "change_plan_id": body.get("change_plan_id"),
+            "plan_hash": body.get("plan_hash"),
+        }
+        if body.get("command_ids") is not None:
+            args["command_ids"] = body.get("command_ids")
+        if body.get("confirmation_id"):
+            args["confirmation_id"] = body.get("confirmation_id")
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="developer.session.approve",
+            arguments=args,
+            expected_risk=RiskLevel.L2,
+            confirmation_id=body.get("confirmation_id"),
+            user_challenge=body.get("user_challenge") or body.get("challenge"),
+            action_id=body.get("action_id"),
+        )
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/developer/sessions/{dev_session_id}/cancel")
+    async def developer_cancel(
+        dev_session_id: str, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        from jarvis_developer_contracts.errors import DeveloperError
+
+        dev = _require_developer()
+        try:
+            session = await dev.cancel(dev_session_id)
+        except DeveloperError as exc:
+            raise HTTPException(
+                status_code=400, detail={"error": exc.code.value, "message": exc.message}
+            ) from exc
+        ctx.db.record_developer_session(_developer_session_row(session))
+        return {"ok": True, "session": _session_public(session)}
+
+    @app.post("/v1/developer/sessions/{dev_session_id}/validate")
+    async def developer_validate(
+        dev_session_id: str, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        from jarvis_developer_contracts.errors import DeveloperError
+
+        dev = _require_developer()
+        try:
+            prior = len(dev.get_session(dev_session_id).validation_results)
+            session = await dev.validate(dev_session_id)
+        except DeveloperError as exc:
+            raise HTTPException(
+                status_code=400, detail={"error": exc.code.value, "message": exc.message}
+            ) from exc
+        ctx.db.record_developer_session(_developer_session_row(session))
+        for result in session.validation_results[prior:]:
+            ctx.db.record_developer_validation(
+                session.session_id,
+                {
+                    "step": result.step,
+                    "passed": result.passed,
+                    "command_id": result.command_id,
+                    "summary": result.summary,
+                    "exit_code": result.exit_code,
+                },
+            )
+        return {
+            "ok": True,
+            "session": _session_public(session),
+            "validation": [r.model_dump(mode="json") for r in session.validation_results],
+        }
+
+    @app.post("/v1/developer/sessions/{dev_session_id}/review")
+    async def developer_review(
+        dev_session_id: str, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        from jarvis_developer_contracts.errors import DeveloperError
+
+        dev = _require_developer()
+        try:
+            session = await dev.review(dev_session_id)
+        except DeveloperError as exc:
+            raise HTTPException(
+                status_code=400, detail={"error": exc.code.value, "message": exc.message}
+            ) from exc
+        ctx.db.record_developer_session(_developer_session_row(session))
+        if session.review is not None:
+            ctx.db.record_developer_review(
+                session.session_id,
+                {
+                    "review_id": session.review.review_id,
+                    "blocking": session.review.blocking,
+                    "summary": session.review.summary,
+                    "finding_count": len(session.review.findings),
+                    "created_at": session.review.created_at.isoformat(),
+                },
+            )
+        return {
+            "ok": True,
+            "session": _session_public(session),
+            "review": session.review.model_dump(mode="json") if session.review else None,
+        }
+
+    @app.get("/v1/developer/sessions/{dev_session_id}/changes")
+    async def developer_changes(
+        dev_session_id: str, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        from jarvis_developer_contracts.errors import DeveloperError
+
+        dev = _require_developer()
+        try:
+            session = dev.get_session(dev_session_id)
+        except DeveloperError as exc:
+            raise HTTPException(
+                status_code=404, detail={"error": exc.code.value, "message": exc.message}
+            ) from exc
+        if session.candidate is not None:
+            return {
+                "session_id": session.session_id,
+                "candidate_id": session.candidate.candidate_id,
+                "changed_files": list(session.candidate.changed_files),
+                "diff_hash": session.candidate.diff_hash,
+                "changed_file_count": len(session.candidate.changed_files),
+            }
+        return {
+            "session_id": session.session_id,
+            "candidate_id": None,
+            "changed_files": [],
+            "diff_hash": "",
+            "changed_file_count": 0,
+            "status": session.status.value,
+        }
+
+    @app.get("/v1/developer/sessions/{dev_session_id}/tests")
+    async def developer_tests(
+        dev_session_id: str, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        from jarvis_developer_contracts.errors import DeveloperError
+
+        dev = _require_developer()
+        try:
+            session = dev.get_session(dev_session_id)
+        except DeveloperError as exc:
+            raise HTTPException(
+                status_code=404, detail={"error": exc.code.value, "message": exc.message}
+            ) from exc
+        tests = [
+            r.model_dump(mode="json")
+            for r in session.validation_results
+            if str(r.step).startswith("test:")
+        ]
+        return {"session_id": session.session_id, "tests": tests}
+
+    @app.get("/v1/developer/sessions/{dev_session_id}/review")
+    async def developer_review_get(
+        dev_session_id: str, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        from jarvis_developer_contracts.errors import DeveloperError
+
+        dev = _require_developer()
+        try:
+            session = dev.get_session(dev_session_id)
+        except DeveloperError as exc:
+            raise HTTPException(
+                status_code=404, detail={"error": exc.code.value, "message": exc.message}
+            ) from exc
+        return {
+            "session_id": session.session_id,
+            "review": session.review.model_dump(mode="json") if session.review else None,
+        }
+
+    @app.post("/v1/developer/sessions/{dev_session_id}/cleanup")
+    async def developer_cleanup(
+        dev_session_id: str,
+        body: dict[str, Any] | None = None,
+        session_id: str = Depends(require_session),
+    ) -> dict[str, Any]:
+        from jarvis_developer_contracts.errors import DeveloperError
+
+        body = body or {}
+        _deny_arbitrary_inputs(body)
+        dev = _require_developer()
+        try:
+            session = dev.get_session(dev_session_id)
+        except DeveloperError as exc:
+            raise HTTPException(
+                status_code=404, detail={"error": exc.code.value, "message": exc.message}
+            ) from exc
+        project = None
+        try:
+            project = dev._project(session.project_id)
+        except DeveloperError:
+            project = None
+        try:
+            result = dev.cleanup.cleanup_session(
+                session,
+                force=bool(body.get("force")),
+                repo_root=project.repo_root if project else None,
+            )
+        except DeveloperError as exc:
+            raise HTTPException(
+                status_code=400, detail={"error": exc.code.value, "message": exc.message}
+            ) from exc
+        if result.get("cleaned"):
+            await dev.close(dev_session_id)
+            session = dev.get_session(dev_session_id)
+            ctx.db.record_developer_session(_developer_session_row(session))
+        return {"ok": True, **result}
 
     return app
 

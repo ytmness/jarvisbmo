@@ -204,6 +204,34 @@ def main(argv: list[str] | None = None) -> None:
     p_gp.add_argument("source")
     p_gp.add_argument("target")
 
+    sub.add_parser("dev-status")
+    sub.add_parser("dev-projects")
+    p_dplan = sub.add_parser("dev-plan")
+    p_dplan.add_argument("project_id")
+    p_dplan.add_argument("request")
+    p_dplan.add_argument("--planner-model", default=None)
+    p_dapr = sub.add_parser("dev-approve")
+    p_dapr.add_argument("session_id")
+    p_dapr.add_argument("change_plan_id")
+    p_dapr.add_argument("plan_hash")
+    p_dapr.add_argument("--confirmation-id", default=None)
+    p_dapr.add_argument("--challenge", default=None)
+    p_dapr.add_argument("--action-id", default=None)
+    p_ds = sub.add_parser("dev-session")
+    p_ds.add_argument("session_id")
+    p_dd = sub.add_parser("dev-diff")
+    p_dd.add_argument("session_id")
+    p_dt = sub.add_parser("dev-test")
+    p_dt.add_argument("session_id")
+    p_dr = sub.add_parser("dev-review")
+    p_dr.add_argument("session_id")
+    p_dr.add_argument("--run", action="store_true", help="POST review instead of GET")
+    p_dc = sub.add_parser("dev-cancel")
+    p_dc.add_argument("session_id")
+    p_dcl = sub.add_parser("dev-cleanup")
+    p_dcl.add_argument("session_id")
+    p_dcl.add_argument("--force", action="store_true")
+
     args = parser.parse_args(argv)
     client = DiagClient(args.base)
 
@@ -440,6 +468,70 @@ def main(argv: list[str] | None = None) -> None:
                     client._post(
                         f"/v1/graph/projects/{args.project_id}/path",
                         {"query": args.source, "target": args.target},
+                    ),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "dev-status":
+            print(json.dumps(client._get("/v1/developer/status"), indent=2))
+        elif args.cmd == "dev-projects":
+            print(json.dumps(client._get("/v1/developer/projects"), indent=2))
+        elif args.cmd == "dev-plan":
+            body: dict[str, Any] = {"project_id": args.project_id, "request": args.request}
+            if args.planner_model:
+                body["planner_model"] = args.planner_model
+            print(json.dumps(client._post("/v1/developer/plan", body), indent=2))
+        elif args.cmd == "dev-approve":
+            abr: dict[str, Any] = {
+                "change_plan_id": args.change_plan_id,
+                "plan_hash": args.plan_hash,
+            }
+            if args.confirmation_id:
+                abr["confirmation_id"] = args.confirmation_id
+            if args.challenge:
+                abr["challenge"] = args.challenge
+            if args.action_id:
+                abr["action_id"] = args.action_id
+            print(
+                json.dumps(
+                    client._post(f"/v1/developer/sessions/{args.session_id}/approve", abr),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "dev-session":
+            print(json.dumps(client._get(f"/v1/developer/sessions/{args.session_id}"), indent=2))
+        elif args.cmd == "dev-diff":
+            print(json.dumps(client._get(f"/v1/developer/sessions/{args.session_id}/changes"), indent=2))
+        elif args.cmd == "dev-test":
+            print(json.dumps(client._get(f"/v1/developer/sessions/{args.session_id}/tests"), indent=2))
+        elif args.cmd == "dev-review":
+            if args.run:
+                print(
+                    json.dumps(
+                        client._post(f"/v1/developer/sessions/{args.session_id}/review", {}),
+                        indent=2,
+                    )
+                )
+            else:
+                print(
+                    json.dumps(
+                        client._get(f"/v1/developer/sessions/{args.session_id}/review"),
+                        indent=2,
+                    )
+                )
+        elif args.cmd == "dev-cancel":
+            print(
+                json.dumps(
+                    client._post(f"/v1/developer/sessions/{args.session_id}/cancel", {}),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "dev-cleanup":
+            print(
+                json.dumps(
+                    client._post(
+                        f"/v1/developer/sessions/{args.session_id}/cleanup",
+                        {"force": bool(args.force)},
                     ),
                     indent=2,
                 )

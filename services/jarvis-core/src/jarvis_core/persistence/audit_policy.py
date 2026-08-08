@@ -112,6 +112,26 @@ AUDIT_EVENT_ALLOWLIST = frozenset(
         "graph.source.requested",
         "graph.source.released",
         "graph.source.redacted",
+        "developer.plan.started",
+        "developer.plan.completed",
+        "developer.session.approved",
+        "developer.worktree.created",
+        "developer.worktree.removed",
+        "developer.implementation.started",
+        "developer.implementation.completed",
+        "developer.scope.violation",
+        "developer.scope.expansion.required",
+        "developer.validation.started",
+        "developer.validation.completed",
+        "developer.tests.started",
+        "developer.tests.completed",
+        "developer.graph_delta.completed",
+        "developer.review.started",
+        "developer.review.completed",
+        "developer.candidate.ready",
+        "developer.candidate.blocked",
+        "developer.session.cancelled",
+        "developer.session.closed",
     }
 )
 
@@ -160,6 +180,11 @@ DROP_KEYS = frozenset(
         "graph",
         "matched_nodes",
         "matched_edges",
+        "patch",
+        "source",
+        "diff",
+        "expected_source_hash",
+        "operations",
     }
 )
 
