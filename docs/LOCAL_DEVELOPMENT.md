@@ -161,6 +161,27 @@ Pin: `playwright==1.61.0` in `config/toolchain/playwright.toml` (Chromium only).
 
 Ver `PLAYWRIGHT_RUNTIME.md`, `BROWSER_TESTING.md`, `BROWSER_ARCHITECTURE.md` y `PHASE_8_IMPLEMENTATION.md`.
 
+## Desktop Vision (Fase 9)
+
+```powershell
+$env:JARVIS_VISION_MODE = "fake"          # default under pytest / offline
+# $env:JARVIS_VISION_MODE = "auto"        # WGC → PrintWindow (requires PyWinRT)
+# $env:JARVIS_VISION_MODE = "wgc"
+# $env:JARVIS_VISION_MODE = "printwindow"
+# $env:JARVIS_VISION_CAPTURE_MODE = "auto"  # resolver direct build
+# jarvis-diag vision-status
+# pytest -m vision_real                   # deselected by default
+# pytest -m wgc_real
+# pytest -m cursor_vision_real              # after CURSOR_API_KEY rotation
+# pytest -m cursor_vision_capability_real
+```
+
+PyWinRT packages (WGC): see install list in [VISION_TESTING.md](VISION_TESTING.md) and [PHASE_9_WGC_SPIKE.md](PHASE_9_WGC_SPIKE.md). If missing, core degrades to fake backend.
+
+Markers: `vision_real` (real apps; may use PrintWindow degraded), `wgc_real` (WGC smoke), `cursor_vision_*` (Cursor multimodal / probe; deselected until credential rotation).
+
+Ver `VISION_TESTING.md`, `VISION_ARCHITECTURE.md` y `PHASE_9_IMPLEMENTATION.md`.
+
 CLI:
 
 ```powershell

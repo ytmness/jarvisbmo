@@ -18,7 +18,9 @@ Jarvis no es un chatbot con acceso libre al teclado y al mouse. Es una plataform
 
 **Fase 8 — Browser Plane.** Chromium aislado (Playwright 1.61.0), `NavigationPolicy` anti-SSRF, sesiones efímeras, búsqueda pública degradable y `WebContextPack` hacia Cursor. Sin login ni perfiles personales; `browser_real` opt-in.
 
-Ver [docs/PHASE_6_IMPLEMENTATION.md](docs/PHASE_6_IMPLEMENTATION.md), [docs/PHASE_7_IMPLEMENTATION.md](docs/PHASE_7_IMPLEMENTATION.md), [docs/PHASE_8_IMPLEMENTATION.md](docs/PHASE_8_IMPLEMENTATION.md), [docs/DEVELOPER_MODE_ARCHITECTURE.md](docs/DEVELOPER_MODE_ARCHITECTURE.md) y [docs/BROWSER_ARCHITECTURE.md](docs/BROWSER_ARCHITECTURE.md).
+**Fase 9 — Desktop Vision (Perception Plane).** Captura snapshot de ventana autorizada (WGC vía `LearningModelDevice`, fallback PrintWindow degradado), UIA-first, `vision.inspect` (L1) y `VisualContextPack` hacia Cursor solo con capability `VERIFIED_SUPPORTED`. Pixels efímeros; sin OCR ni streaming; `vision_real` / `wgc_real` opt-in.
+
+Ver [docs/PHASE_6_IMPLEMENTATION.md](docs/PHASE_6_IMPLEMENTATION.md), [docs/PHASE_7_IMPLEMENTATION.md](docs/PHASE_7_IMPLEMENTATION.md), [docs/PHASE_8_IMPLEMENTATION.md](docs/PHASE_8_IMPLEMENTATION.md), [docs/PHASE_9_IMPLEMENTATION.md](docs/PHASE_9_IMPLEMENTATION.md), [docs/DEVELOPER_MODE_ARCHITECTURE.md](docs/DEVELOPER_MODE_ARCHITECTURE.md) y [docs/BROWSER_ARCHITECTURE.md](docs/BROWSER_ARCHITECTURE.md).
 
 Ver también [docs/PHASE_3_IMPLEMENTATION.md](docs/PHASE_3_IMPLEMENTATION.md) y [docs/CURSOR_SDK_ARCHITECTURE.md](docs/CURSOR_SDK_ARCHITECTURE.md).
 
@@ -42,6 +44,8 @@ Fase 2 (voz local) permanece operativa.
 | [docs/PHASE_6_IMPLEMENTATION.md](docs/PHASE_6_IMPLEMENTATION.md) | Implementación Fase 6 |
 | [docs/PHASE_7_IMPLEMENTATION.md](docs/PHASE_7_IMPLEMENTATION.md) | Implementación Fase 7 |
 | [docs/PHASE_8_IMPLEMENTATION.md](docs/PHASE_8_IMPLEMENTATION.md) | Implementación Fase 8 |
+| [docs/PHASE_9_IMPLEMENTATION.md](docs/PHASE_9_IMPLEMENTATION.md) | Implementación Fase 9 Desktop Vision |
+| [docs/VISION_ARCHITECTURE.md](docs/VISION_ARCHITECTURE.md) | Perception Plane / VisualContextPack |
 | [docs/BROWSER_ARCHITECTURE.md](docs/BROWSER_ARCHITECTURE.md) | Browser Plane / WebContextPack |
 | [docs/PLAYWRIGHT_RUNTIME.md](docs/PLAYWRIGHT_RUNTIME.md) | Runtime Chromium aislado |
 | [docs/DEVELOPER_MODE_ARCHITECTURE.md](docs/DEVELOPER_MODE_ARCHITECTURE.md) | Developer Mode / patch brokering |

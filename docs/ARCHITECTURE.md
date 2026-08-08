@@ -422,6 +422,15 @@ Modo: SQLite + WAL. Una escritura dominante (core). Sin servidor externo en Fase
 - Tools de catálogo: `browser.search`, `browser.read`, `browser.find` (L0) y `browser.open` (L1). Browser Plane **no** se expone al Implementer de Developer Mode (network F7 sigue deny).
 - Documentación: `BROWSER_ARCHITECTURE.md`, `PHASE_8_IMPLEMENTATION.md`, `NAVIGATION_POLICY.md`, `WEB_CONTEXT_PACK.md`, ADR-0064–0078.
 
+### 15.7 Perception Plane (Fase 9)
+
+- Captura **snapshot** de ventana autorizada vía WGC (`LearningModelDevice` device source) con fallback PrintWindow degradado; backends en `integrations/vision` — **core nunca importa `winrt.*`**.
+- `ScreenCapturePolicy` separa `allow_capture` (local) de `allow_ai_release` (Cursor); ventanas sensibles deny por defecto (`config/vision/sensitive.yaml`).
+- UIA-first: preguntas estructurales responden sin imagen (`UIA_SUFFICIENT`); mutaciones siguen en Windows Plane — **percepción ≠ acción**.
+- Cursor recibe únicamente `VisualContextPack` etiquetado `UNTRUSTED_VISUAL_CONTENT` cuando `release_to_ai=true` y capability del modelo es `VERIFIED_SUPPORTED` (default `UNKNOWN`).
+- Tool de catálogo: `vision.inspect` (L1). Pixels efímeros; SQLite solo metadatos (`0009_vision_metadata.sql`); sin OCR, streaming ni Computer Use.
+- Documentación: `VISION_ARCHITECTURE.md`, `PHASE_9_IMPLEMENTATION.md`, `VISUAL_CONTEXT_PACK.md`, `SCREEN_CAPTURE_POLICY.md`, ADR-0079–0092.
+
 ---
 
 ## 16. Layout del monorepo (objetivo)
@@ -434,6 +443,8 @@ Jarvis/
 │   ├── cursor/
 │   ├── obsidian/
 │   ├── graphify/
+│   ├── browser/
+│   ├── vision/
 │   └── windows/
 ├── packages/
 │   ├── contracts/           # schemas compartidos

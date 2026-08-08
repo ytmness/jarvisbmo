@@ -273,6 +273,39 @@ Definition of Done F8: F8-01…F8-21 Pass con suites offline/network/`browser_re
 
 ---
 
+## 8f. Fase 9 — Desktop Vision (Perception Plane)
+
+Checklist reflects **implementation complete** for Perception Plane code and policies; real markers opt-in (`PHASE_9_ENTRY_GATE.md`, `VISION_TESTING.md`). Cursor capability probe **deferred** pending credential rotation (same pattern as F7/F8).
+
+| ID | Criterio | Estado |
+|---|---|---|
+| F9-01 | WGC primary via `LearningModelDevice`; ctypes bridge not expanded | Pass (spike + backend) |
+| F9-02 | PrintWindow degraded fallback; provenance `degraded=true` | Pass |
+| F9-03 | `vision.inspect` L1 registered; banned coordinate/hwnd keys | Pass |
+| F9-04 | UIA-first structural path without image (`UIA_SUFFICIENT`) | Pass |
+| F9-05 | Perception ≠ action; grounding without `ui.invoke` | Pass |
+| F9-06 | `ScreenCapturePolicy`: `allow_capture` separate from `allow_ai_release` | Pass |
+| F9-07 | Sensitive window deny list default | Pass |
+| F9-08 | SDK transport SUPPORTED (`SDKImage`); model capability default `UNKNOWN` | Pass (entry gate) |
+| F9-09 | AI release requires `VERIFIED_SUPPORTED` only | Pass |
+| F9-10 | No model-name heuristics for vision | Pass |
+| F9-11 | Pixels ephemeral; SQLite metadata-only (0009) | Pass |
+| F9-12 | No historical PNG endpoint | Pass |
+| F9-13 | No OCR service / no continuous streaming / no Computer Use | Pass (by design) |
+| F9-14 | Core never imports `winrt.*`; backends in `integrations/vision` | Pass |
+| F9-15 | Browser Plane remains DOM-first (no desktop capture for web) | Pass |
+| F9-16 | Developer Mode Implementer receives no vision tools | Pass |
+| F9-17 | Suite default offline with `JARVIS_VISION_MODE=fake` | Pass (close validation) |
+| F9-18 | Marker `vision_real` opt-in (may use PrintWindow degraded) | Pass (opt-in) |
+| F9-19 | Marker `wgc_real` opt-in (WGC-specific) | Pass (opt-in) |
+| F9-20 | Markers `cursor_vision_real` / `cursor_vision_capability_real` | **Deferred** (credential rotation) |
+| F9-21 | Visual prompt injection does not expand permissions | Pass (security suite) |
+| F9-22 | Graphify code-only; no new SDK→capture bypass edges | Pass |
+
+Definition of Done F9: F9-01…F9-19 + F9-21–F9-22 Pass; F9-20 Pass tras rotación de credencial y probe real. Cierre offline/documental puede proceder con F9-20 Deferred explícito.
+
+---
+
 ## 9. Plan de pruebas mínimo (Fase 1)
 
 ### 9.1 Unitarias
@@ -394,6 +427,7 @@ Todos los docs de `docs/`. Especialmente PERMISSIONS (F0) y TOOL_CATALOG (F1).
 | 2026-08-06 | Registro de cumplimiento Fase 1 (núcleo local) |
 | 2026-08-07 | §8d criterios Fase 7 Developer Mode (offline Pass; cursor_developer_real Deferred) |
 | 2026-08-07 | §8e criterios Fase 8 Browser Plane (auth Out of scope) |
+| 2026-08-08 | §8f criterios Fase 9 Desktop Vision (cursor_vision_* Deferred) |
 
 ## 18. Registro de cumplimiento Fase 1 (núcleo)
 

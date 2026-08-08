@@ -385,3 +385,86 @@
 ## ADR-0078 — Browser Plane unavailable to Developer Mode by default
 
 **Decisión:** Implementer no recibe tools browser.*; network F7 permanece deny. Investigación web durante coding será capability futura explícita.
+
+## ADR-0079 — Windows Graphics Capture primary backend
+
+**Decisión:**
+
+1. Primary capture backend is `WindowsGraphicsCaptureBackend` via PyWinRT.
+2. Device source: `LearningModelDevice(LearningModelDeviceKind.DIRECTX_HIGH_PERFORMANCE).direct3d11_device`.
+3. D3D11 ctypes interop (`D3D11CreateDevice` → `CreateDirect3D11DeviceFromDXGIDevice`) stops at COM wrap failure — no expansion.
+4. Core never imports `winrt.*`; capture stays in `integrations/vision`.
+
+## ADR-0080 — Snapshot-driven vision
+
+**Decisión:** Phase 9 captures single authorized-window snapshots on demand. No continuous frame pipeline, no desktop BitBlt, no monitor enumeration in tool schema.
+
+## ADR-0081 — UIA-first perception
+
+**Decisión:** Structural questions prefer UIA summary (`UIA_SUFFICIENT`) without image capture when the UIA tree answers the purpose.
+
+## ADR-0082 — Vision does not imply action
+
+**Decisión:** `vision.inspect` and grounding never invoke `ui.invoke`, coordinates, mouse, keyboard, or Computer Use. Observation and future action are separate broker paths.
+
+## ADR-0083 — Screen pixels ephemeral by default
+
+**Decisión:** PNG bytes live in transient backend memory; disposed after inspect unless explicitly released to Cursor under policy. No PNG in SQLite.
+
+## ADR-0084 — Capture permission separate from AI release
+
+**Decisión:** `ScreenCapturePolicyDecision` exposes `allow_capture` and `allow_ai_release` independently. Local capture may proceed while AI release is denied (e.g. sensitive UIA elements).
+
+## ADR-0085 — Sensitive windows deny by default
+
+**Decisión:** Process/title/password-manager deny lists in `config/vision/sensitive.yaml` block capture by default (`SENSITIVE_WINDOW_DENIED`).
+
+## ADR-0086 — Cursor remains sole visual AI provider
+
+**Decisión:** No alternate paid vision API. Multimodal reasoning goes through Cursor adapter only, gated by `VisualContextPack` + capability store.
+
+## ADR-0087 — No OCR service
+
+**Decisión:** No standalone OCR microservice or continuous text extraction pipeline in F9. UIA provides structural text; model may describe released snapshots.
+
+## ADR-0088 — No continuous desktop streaming
+
+**Decisión:** Rate budget (`max_frequency_hz`) and snapshot-only capture. No video/stream endpoint.
+
+## ADR-0089 — Visual observations grounded through UIA before future actions
+
+**Decisión:** `GroundedVisualElement` correlates observations to `UIElementRef` read-only. Clicks/types require separate manifest-governed UI tools with fresh TOCTOU checks.
+
+## ADR-0090 — Browser Plane remains DOM-first
+
+**Decisión:** Web content uses Playwright extraction → `WebContextPack`. Desktop vision does not replace browser reads for web pages.
+
+## ADR-0091 — Screen Capture Backend Fallback Policy
+
+**Decisión:**
+
+1. Preferred backend: Windows Graphics Capture (WGC).
+2. ctypes permitted only for minimal D3D11 bridge spike — not production expansion.
+3. No indefinite COM lifetime hacks in ctypes path.
+4. Degraded fallback: `Win32PrintWindowCaptureBackend` (`degraded=true`).
+5. No desktop BitBlt / full-screen capture APIs.
+6. `vision_real` may succeed via PrintWindow when WGC unavailable.
+7. `wgc_real` records WGC-specific success separately.
+8. Provenance always includes `backend_id`, `degraded`, and `capture_id`.
+9. Backend selected at resolver build — no mid-capture fallback.
+10. Future WGC improvements may replace PrintWindow fallback without changing tool contracts.
+
+## ADR-0092 — Verified Model Vision Capabilities
+
+**Decisión:**
+
+1. SDK image transport ≠ model multimodal capability.
+2. `@cursor/sdk@1.0.27` supports `SDKImage` / `SDKUserMessage.images`.
+3. `ModelListItem` has no vision flag — silent on capability.
+4. Default status for every model: `UNKNOWN`.
+5. No model-name heuristics for vision support.
+6. Only real probe may set `VERIFIED_SUPPORTED`.
+7. Explicit negative probe → `VERIFIED_UNSUPPORTED`.
+8. Ambiguous probe → `PROBE_INCONCLUSIVE` (blocks release).
+9. Cache keyed by `provider|model_id|sdk_version|probe_version`.
+10. AI image release requires `VERIFIED_SUPPORTED` — `ASSUMED` YAML override does not gate release.

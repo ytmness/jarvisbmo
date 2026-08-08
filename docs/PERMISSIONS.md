@@ -114,6 +114,11 @@ En el MVP: **no hay herramientas L3/L4 registradas**. Si el router detecta inten
 | Login, form submit, uploads, cookie tools | Fuera de F8 |
 | Playwright MCP / Cursor → Playwright directo | Prohibido |
 | Browser Plane para Developer Mode Implementer | Network deny; capability separada futura |
+| Visión de pantalla continua / streaming desktop | Snapshot bajo policy; rate budget |
+| Coordenadas / región / monitor / hwnd en tools vision | Schema ban; ventana por `window_id` |
+| Computer Use / mouse-teclado vía vision | Percepción ≠ acción |
+| OCR service / API visión alternativa a Cursor | Prohibido en F9 |
+| Release de imagen a Cursor sin capability verificada | Default `UNKNOWN`; solo `VERIFIED_SUPPORTED` |
 
 ---
 
@@ -135,6 +140,7 @@ En el MVP: **no hay herramientas L3/L4 registradas**. Si el router detecta inten
 | `browser.read` | L0 | Auto | Pack sanitizado UNTRUSTED; no DOM/cookies |
 | `browser.find` | L0 | Auto | Texto en página actual |
 | `browser.open` | L1 | Auto | NavigationPolicy; solo 80/443; sin auth |
+| `vision.inspect` | L1 | Auto | ScreenCapturePolicy; UIA-first; `release_to_ai` requiere `VERIFIED_SUPPORTED`; sin coordenadas/hwnd |
 | `cursor.ask` | L0 | Auto | — |
 | `ui.inspect` | L0 | Auto | — |
 | `ui.find` | L0 | Auto | — |

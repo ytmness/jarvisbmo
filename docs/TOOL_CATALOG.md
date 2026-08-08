@@ -141,6 +141,25 @@ Operaciones internas (no model-facing): creaciÃ³n de worktree, git diff, graph
 
 Sin submit, sin login, sin evaluate, sin tool de cookies, sin uploads.
 
+### 5.0e Extensiones Vision Plane (Fase 9)
+
+> **ADR-0079+:** Captura local bajo ScreenCapturePolicy; Cursor solo recibe VisualContextPack cuando `release_to_ai=true` y la capability del modelo es `VERIFIED_SUPPORTED`. Sin coordenadas, hwnd, region ni acciones en el schema.
+
+| Tool | Risk | Auth | Notas |
+|---|---|---|---|
+| `vision.inspect` | L1 | Auto | Captura ventana autorizada + VisualContextPack; UIA-first para preguntas estructurales |
+
+**No model-facing en F9** (API/CLI local únicamente):
+
+| Capability | Baseline risk | Nota |
+|---|---|---|
+| `GET /v1/vision/status` | L0 | Estado del backend y budgets |
+| `GET /v1/vision/captures/{id}/metadata` | L0 | Solo metadatos SQLite (sin PNG) |
+| `POST /v1/vision/captures/{id}/analyze` | L1 | Re-análisis desde metadatos |
+| `POST /v1/vision/dev/save-test-capture` | L1 | Dev-only en modo fake |
+
+Sin endpoint PNG histórico. Imagen en memoria transitoria; dispose obligatorio.
+
 ### 5.1 Tools diagnÃ³sticas de Fase 1 (fuera del cupo de 15)
 
 > **ADR-0002:** namespace `diagnostics.*` para desarrollo y pruebas. No cuentan en el cupo de producto. Deshabilitables por configuraciÃ³n en fases posteriores. Implementadas en Fase 1 junto con controles de sesiÃ³n.
@@ -1064,6 +1083,41 @@ Si no hay estrategia o expirÃ³: `POLICY_DENIED` / `NOT_FOUND`.
 **Errores canónicos:** NAVIGATION_PRIVATE_ADDRESS_DENIED, NAVIGATION_PORT_DENIED, NAVIGATION_SCHEME_DENIED, AUTHENTICATED_BROWSER_UNSUPPORTED, NETWORK_UNAVAILABLE, BUDGET_EXCEEDED.
 
 **Notas:** Cada redirect se revalida. Solo puertos 80/443. Sin perfiles personales. Sin login. Descargas → quarantine-only.
+
+### 6.20 `vision.inspect`
+
+**Descripción:** Inspecciona una ventana autorizada bajo ScreenCapturePolicy. Prefiere respuesta estructural UIA cuando la pregunta lo permite; de lo contrario captura snapshot y construye VisualContextPack (UNTRUSTED_VISUAL_CONTENT).
+**Risk:** L1
+**Auth:** auto
+
+**Input schema:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["session_id", "purpose"],
+  "properties": {
+    "session_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "purpose": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "window_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "include_uia": { "type": "boolean", "default": true },
+    "release_to_ai": { "type": "boolean", "default": false },
+    "max_image_dimension": { "type": "integer", "minimum": 64, "maximum": 4096, "default": 1280 },
+    "image_quality": { "type": "integer", "minimum": 10, "maximum": 100, "default": 85 },
+    "detect_change": { "type": "boolean", "default": false },
+    "run_analysis": { "type": "boolean" },
+    "run_grounding": { "type": "boolean", "default": true },
+    "model_id": { "type": "string", "maxLength": 128 }
+  }
+}
+```
+
+**Campos prohibidos (broker/API):** `hwnd`, `coordinates`, `region`, `monitor`, `screen`, `click`, `mouse`, `keyboard`, `executable_path`, `js`, `headers`, `proxy`.
+
+**Errores canónicos:** SENSITIVE_WINDOW_DENIED, ELEVATED_TARGET_DENIED, CAPTURE_TARGET_CHANGED, MODEL_VISION_CAPABILITY_UNKNOWN, NO_MEANINGFUL_VISUAL_CHANGE, VISUAL_RATE_LIMIT_EXCEEDED, IMAGE_TOO_LARGE, UIA_SUFFICIENT.
+
+**Notas:** `release_to_ai` requiere capability verificada. Grounding correlaciona observaciones con UIA; no invoca `ui.invoke`. SQLite persiste solo metadatos (hash, dims, backend_id).
 
 ---
 
