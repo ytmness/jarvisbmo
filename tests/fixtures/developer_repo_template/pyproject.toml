@@ -1,0 +1,9 @@
+[project]
+name = "discounts-fixture"
+version = "0.1.0"
+description = "Offline Jarvis Developer Mode fixture with a deliberate discount bug"
+requires-python = ">=3.11"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
