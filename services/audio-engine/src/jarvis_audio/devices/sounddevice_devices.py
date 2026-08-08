@@ -90,7 +90,11 @@ class SoundDeviceCapture:
             # Callback must only copy frames — no VAD/STT/IO/logging.
             if self._buffer is None or self._loop is None or self._queue is None:
                 return
-            mono = np.array(indata[:, 0] if indata.ndim > 1 else indata, copy=True)
+            # RawInputStream hands over a CFFI buffer, not an ndarray.
+            if isinstance(indata, np.ndarray):
+                mono = np.array(indata[:, 0] if indata.ndim > 1 else indata, copy=True)
+            else:
+                mono = np.frombuffer(bytes(indata), dtype=np.int16).copy()
             if mono.dtype != np.int16:
                 # sounddevice float32 [-1,1] → int16
                 mono = np.clip(mono, -1.0, 1.0)

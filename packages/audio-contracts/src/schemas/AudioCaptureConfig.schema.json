@@ -1,0 +1,122 @@
+{
+  "$defs": {
+    "VadConfig": {
+      "additionalProperties": false,
+      "properties": {
+        "start_threshold": {
+          "default": 0.5,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "Start Threshold",
+          "type": "number"
+        },
+        "end_threshold": {
+          "default": 0.35,
+          "maximum": 1.0,
+          "minimum": 0.0,
+          "title": "End Threshold",
+          "type": "number"
+        },
+        "min_speech_ms": {
+          "default": 250,
+          "maximum": 5000,
+          "minimum": 50,
+          "title": "Min Speech Ms",
+          "type": "integer"
+        },
+        "silence_to_end_ms": {
+          "default": 1500,
+          "maximum": 5000,
+          "minimum": 100,
+          "title": "Silence To End Ms",
+          "type": "integer"
+        },
+        "pre_padding_ms": {
+          "default": 200,
+          "maximum": 2000,
+          "minimum": 0,
+          "title": "Pre Padding Ms",
+          "type": "integer"
+        },
+        "post_padding_ms": {
+          "default": 200,
+          "maximum": 2000,
+          "minimum": 0,
+          "title": "Post Padding Ms",
+          "type": "integer"
+        },
+        "max_utterance_ms": {
+          "default": 20000,
+          "maximum": 120000,
+          "minimum": 1000,
+          "title": "Max Utterance Ms",
+          "type": "integer"
+        }
+      },
+      "title": "VadConfig",
+      "type": "object"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "device_signature": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Device Signature"
+    },
+    "sample_rate": {
+      "default": 16000,
+      "title": "Sample Rate",
+      "type": "integer"
+    },
+    "channels": {
+      "default": 1,
+      "title": "Channels",
+      "type": "integer"
+    },
+    "sample_format": {
+      "const": "pcm_s16le",
+      "default": "pcm_s16le",
+      "title": "Sample Format",
+      "type": "string"
+    },
+    "frame_ms": {
+      "default": 32,
+      "maximum": 100,
+      "minimum": 10,
+      "title": "Frame Ms",
+      "type": "integer"
+    },
+    "buffer_capacity_frames": {
+      "default": 2500,
+      "maximum": 50000,
+      "minimum": 100,
+      "title": "Buffer Capacity Frames",
+      "type": "integer"
+    },
+    "max_duration_ms": {
+      "default": 30000,
+      "maximum": 120000,
+      "minimum": 1000,
+      "title": "Max Duration Ms",
+      "type": "integer"
+    },
+    "push_to_talk": {
+      "default": true,
+      "title": "Push To Talk",
+      "type": "boolean"
+    },
+    "vad": {
+      "$ref": "#/$defs/VadConfig"
+    }
+  },
+  "title": "AudioCaptureConfig",
+  "type": "object"
+}

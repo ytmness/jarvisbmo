@@ -1,0 +1,64 @@
+{
+  "additionalProperties": false,
+  "properties": {
+    "text": {
+      "maxLength": 20000,
+      "minLength": 1,
+      "title": "Text",
+      "type": "string"
+    },
+    "voice_id": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Voice Id"
+    },
+    "language": {
+      "default": "es-MX",
+      "title": "Language",
+      "type": "string"
+    },
+    "rate": {
+      "default": 1,
+      "maximum": 10,
+      "minimum": -10,
+      "title": "Rate",
+      "type": "integer"
+    },
+    "volume": {
+      "default": 100,
+      "maximum": 100,
+      "minimum": 0,
+      "title": "Volume",
+      "type": "integer"
+    },
+    "session_id": {
+      "title": "Session Id",
+      "type": "string"
+    },
+    "request_id": {
+      "title": "Request Id",
+      "type": "string"
+    },
+    "deadline_ms": {
+      "default": 60000,
+      "maximum": 600000,
+      "minimum": 100,
+      "title": "Deadline Ms",
+      "type": "integer"
+    }
+  },
+  "required": [
+    "text",
+    "session_id",
+    "request_id"
+  ],
+  "title": "SpeechRequest",
+  "type": "object"
+}

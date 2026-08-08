@@ -1,0 +1,76 @@
+{
+  "$defs": {
+    "AudioDeviceKind": {
+      "enum": [
+        "input",
+        "output",
+        "duplex"
+      ],
+      "title": "AudioDeviceKind",
+      "type": "string"
+    }
+  },
+  "additionalProperties": false,
+  "properties": {
+    "device_id": {
+      "title": "Device Id",
+      "type": "string"
+    },
+    "name": {
+      "title": "Name",
+      "type": "string"
+    },
+    "host_api": {
+      "title": "Host Api",
+      "type": "string"
+    },
+    "max_input_channels": {
+      "default": 0,
+      "title": "Max Input Channels",
+      "type": "integer"
+    },
+    "max_output_channels": {
+      "default": 0,
+      "title": "Max Output Channels",
+      "type": "integer"
+    },
+    "default_sample_rate": {
+      "title": "Default Sample Rate",
+      "type": "integer"
+    },
+    "kind": {
+      "$ref": "#/$defs/AudioDeviceKind"
+    },
+    "available": {
+      "default": true,
+      "title": "Available",
+      "type": "boolean"
+    },
+    "signature": {
+      "title": "Signature",
+      "type": "string"
+    },
+    "index_hint": {
+      "anyOf": [
+        {
+          "type": "integer"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "default": null,
+      "title": "Index Hint"
+    }
+  },
+  "required": [
+    "device_id",
+    "name",
+    "host_api",
+    "default_sample_rate",
+    "kind",
+    "signature"
+  ],
+  "title": "AudioDevice",
+  "type": "object"
+}

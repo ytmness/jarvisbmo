@@ -130,8 +130,9 @@ class EnergyVad:
 
 
 class FakeTranscriber:
-    def __init__(self, text: str = "hola jarvis") -> None:
-        self.text = text
+    def __init__(self, text: str = "hola jarvis", texts: list[str] | None = None) -> None:
+        self.texts = list(texts) if texts is not None else [text]
+        self.text = self.texts[0]
         self.calls = 0
 
     async def transcribe(
@@ -140,13 +141,14 @@ class FakeTranscriber:
         sample_rate: int,
         request: TranscriptionRequest,
     ) -> TranscriptionResult:
+        idx = min(self.calls, len(self.texts) - 1)
         self.calls += 1
         await asyncio.sleep(0.01)
         dur_ms = int(1000 * len(audio) / sample_rate) if sample_rate else 0
         return TranscriptionResult(
             utterance_id=request.utterance_id,
             status=TranscriptionStatus.COMPLETED,
-            text=self.text,
+            text=self.texts[idx],
             language=request.language,
             audio_duration_ms=dur_ms,
             inference_duration_ms=10,
@@ -155,10 +157,11 @@ class FakeTranscriber:
 
 
 class FakeSpeech:
-    def __init__(self) -> None:
+    def __init__(self, duration_s: float = 2.0) -> None:
         self.spoken: list[str] = []
         self.stopped = False
         self._busy = False
+        self.duration_s = duration_s
 
     def list_voices(self) -> list[dict]:
         return [
@@ -170,7 +173,8 @@ class FakeSpeech:
         self.stopped = False
         self._busy = True
         started = utc_now()
-        for _ in range(5):
+        steps = max(1, int(self.duration_s / 0.02))
+        for _ in range(steps):
             if self.stopped:
                 self._busy = False
                 return SpeechResult(
@@ -188,7 +192,7 @@ class FakeSpeech:
             voice_used=request.voice_id or "sabina",
             started_at=started,
             finished_at=utc_now(),
-            duration_ms=100,
+            duration_ms=int(self.duration_s * 1000),
         )
 
     async def stop(self) -> None:

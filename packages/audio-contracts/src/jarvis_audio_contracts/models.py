@@ -66,9 +66,24 @@ class VadConfig(BaseModel):
     start_threshold: float = Field(default=0.5, ge=0.0, le=1.0)
     end_threshold: float = Field(default=0.35, ge=0.0, le=1.0)
     min_speech_ms: int = Field(default=250, ge=50, le=5000)
-    silence_to_end_ms: int = Field(default=700, ge=100, le=5000)
+    silence_to_end_ms: int = Field(default=1500, ge=100, le=5000)
     pre_padding_ms: int = Field(default=200, ge=0, le=2000)
     post_padding_ms: int = Field(default=200, ge=0, le=2000)
+
+    @property
+    def speech_threshold(self) -> float:
+        """Spec alias for start_threshold (Phase 10)."""
+        return self.start_threshold
+
+    @property
+    def silence_threshold(self) -> float:
+        """Spec alias for end_threshold (Phase 10)."""
+        return self.end_threshold
+
+    @property
+    def minimum_speech_ms(self) -> int:
+        """Spec alias for min_speech_ms (Phase 10)."""
+        return self.min_speech_ms
     max_utterance_ms: int = Field(default=20_000, ge=1000, le=120_000)
 
 
@@ -133,10 +148,11 @@ class TranscriptionResult(BaseModel):
 class SpeechRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    text: str = Field(min_length=1, max_length=4000)
+    text: str = Field(min_length=1, max_length=20_000)
     voice_id: str | None = None
     language: str = "es-MX"
-    rate: int = Field(default=0, ge=-10, le=10)
+    # Slightly above neutral so Sabina sounds less plodding without rushing.
+    rate: int = Field(default=1, ge=-10, le=10)
     volume: int = Field(default=100, ge=0, le=100)
     session_id: str
     request_id: str

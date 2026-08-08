@@ -67,26 +67,31 @@ class WindowsSapiSpeech:
                 used = self._select_voice(voice, request.voice_id)
                 voice.Rate = int(request.rate)
                 voice.Volume = int(request.volume)
-                # 1 = async
+                # 1 = async. RunningState is unreliable right after Speak returns,
+                # so poll WaitUntilDone instead of reading it.
                 voice.Speak(str(request.text), 1)
-                while voice.Status.RunningState == 2:  # 2 = speaking
+                while True:
                     if self._stop.is_set():
                         voice.Speak("", 2)  # purge/stop
+                        finished = datetime.now(timezone.utc)
                         return SpeechResult(
                             status=SpeechStatus.CANCELLED,
                             voice_used=used,
                             started_at=started,
-                            finished_at=datetime.now(timezone.utc),
+                            finished_at=finished,
+                            duration_ms=int((finished - started).total_seconds() * 1000),
                         )
+                    done = bool(voice.WaitUntilDone(50))
                     pythoncom.PumpWaitingMessages()
-                    import time
-
-                    time.sleep(0.05)
+                    if done:
+                        break
+                finished = datetime.now(timezone.utc)
                 return SpeechResult(
                     status=SpeechStatus.COMPLETED,
                     voice_used=used,
                     started_at=started,
-                    finished_at=datetime.now(timezone.utc),
+                    finished_at=finished,
+                    duration_ms=int((finished - started).total_seconds() * 1000),
                 )
             except Exception as exc:  # noqa: BLE001
                 code = "VOICE_MISSING" if "VOICE_MISSING" in str(exc) else "TTS_FAILED"
