@@ -78,6 +78,7 @@ class CursorAdapterClient:
             self._reader_task.cancel()
 
     async def send(self, command: dict[str, Any]) -> None:
+        """Send NDJSON command; run.send may include optional images[]."""
         await self.start()
         assert self._proc and self._proc.stdin
         if self._proc.returncode is not None:

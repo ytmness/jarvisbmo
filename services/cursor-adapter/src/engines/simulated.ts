@@ -97,6 +97,7 @@ export class SimulatedEngine {
     prompt: string;
     timeout_ms?: number;
     first_token_timeout_ms?: number;
+    images?: Array<{ data: string; mime_type: string; width: number; height: number }>;
   }) {
     const session = sessions.get(cmd.execution_id);
     if (!session) {
@@ -110,6 +111,8 @@ export class SimulatedEngine {
     session.cancelled = false;
     session.outOfScope = cmd.prompt.includes("[patch-out-of-scope]");
     session.failThenFix = cmd.prompt.includes("[patch-fail-then-fix]");
+    const imageEcho =
+      cmd.images && cmd.images.length > 0 ? ` [images:${cmd.images.length}]` : "";
     const runId = `sim_run_${cmd.execution_id}`;
     emit({
       type: "run.started",
@@ -161,7 +164,7 @@ export class SimulatedEngine {
         await this._toolFlow(session, runId, "powershell.run", { command: "Get-Process" });
         if (session.cancelled) return;
       } else {
-        const reply = `Respuesta simulada a: ${cmd.prompt.slice(0, 120)}`;
+        const reply = `Respuesta simulada a: ${cmd.prompt.slice(0, 120)}${imageEcho}`;
         for (const chunk of chunkText(reply, 24)) {
           if (session.cancelled) {
             emit({ type: "run.cancelled", payload: { execution_id: session.executionId, provider_run_id: runId } });

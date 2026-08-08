@@ -293,6 +293,7 @@ export class RealEngine {
     model?: { id: string; params?: Array<{ id: string; value: string }> };
     timeout_ms?: number;
     first_token_timeout_ms?: number;
+    images?: Array<{ data: string; mime_type: string; width: number; height: number }>;
   }) {
     const session = this.sessions.get(cmd.execution_id);
     if (!session) {
@@ -327,7 +328,19 @@ export class RealEngine {
 
     try {
       const sendOpts = cmd.model ? { model: cmd.model } : undefined;
-      const run = await session.agent.send(cmd.prompt, sendOpts as never);
+      const sdkImages =
+        cmd.images?.map((img) => ({
+          data: img.data,
+          mimeType: img.mime_type,
+          dimension: { width: img.width, height: img.height },
+        })) ?? [];
+      const run =
+        sdkImages.length > 0
+          ? await session.agent.send(
+              { text: cmd.prompt, images: sdkImages } as never,
+              sendOpts as never,
+            )
+          : await session.agent.send(cmd.prompt, sendOpts as never);
       session.run = run;
       emit({
         type: "run.started",

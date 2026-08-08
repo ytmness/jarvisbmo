@@ -21,6 +21,12 @@ export type Incoming =
       model?: { id: string; params?: Array<{ id: string; value: string }> };
       timeout_ms?: number;
       first_token_timeout_ms?: number;
+      images?: Array<{
+        data: string;
+        mime_type: string;
+        width: number;
+        height: number;
+      }>;
     }
   | {
       type: "tool.result";
