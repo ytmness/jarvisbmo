@@ -175,6 +175,12 @@ export class RealEngine {
 
     let sandboxEnabled = Boolean(cmd.sandbox_enabled);
     let sandboxSupported = true;
+    // Local sandbox helper is not available on this Windows host; create succeeds
+    // with sandboxOptions but agent.send() then throws ConfigurationError.
+    if (process.platform === "win32") {
+      sandboxEnabled = false;
+      sandboxSupported = false;
+    }
     const phase7 = DEVELOPER_PHASE7_PROFILES.has(cmd.profile_id);
     const local: Record<string, unknown> = {
       cwd: cmd.workspace,

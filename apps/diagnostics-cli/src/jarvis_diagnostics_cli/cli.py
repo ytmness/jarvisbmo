@@ -266,6 +266,17 @@ def main(argv: list[str] | None = None) -> None:
     p_viw.add_argument("--release-to-ai", action="store_true")
     sub.add_parser("vision-models")
     sub.add_parser("vision-save-test-capture")
+    sub.add_parser("voice-trace")
+    sub.add_parser("capability-matrix")
+    sub.add_parser("conversation-status")
+    sub.add_parser("conversation-metrics")
+    sub.add_parser("routing-last")
+    sub.add_parser("context-last")
+    sub.add_parser("persona")
+    sub.add_parser("runtime-status")
+    sub.add_parser("conversation-wake")
+    sub.add_parser("conversation-turn")
+    sub.add_parser("conversation-sleep")
 
     args = parser.parse_args(argv)
     client = DiagClient(args.base)
@@ -331,6 +342,28 @@ def main(argv: list[str] | None = None) -> None:
                     indent=2,
                 )
             )
+        elif args.cmd == "voice-trace":
+            print(json.dumps(client._get("/v1/voice/trace"), indent=2))
+        elif args.cmd == "capability-matrix":
+            print(json.dumps(client._get("/v1/capabilities"), indent=2))
+        elif args.cmd == "conversation-status":
+            print(json.dumps(client._get("/v1/conversation/status"), indent=2))
+        elif args.cmd == "conversation-metrics":
+            print(json.dumps(client._get("/v1/conversation/metrics"), indent=2))
+        elif args.cmd == "routing-last":
+            print(json.dumps(client._get("/v1/conversation/routing-last"), indent=2))
+        elif args.cmd == "context-last":
+            print(json.dumps(client._get("/v1/conversation/context-last"), indent=2))
+        elif args.cmd == "persona":
+            print(json.dumps(client._get("/v1/conversation/persona"), indent=2))
+        elif args.cmd == "runtime-status":
+            print(json.dumps(httpx.get(f"{client.base}/v1/runtime/status", timeout=10.0).json(), indent=2))
+        elif args.cmd == "conversation-wake":
+            print(json.dumps(client._post("/v1/conversation/wake", timeout=120.0), indent=2))
+        elif args.cmd == "conversation-turn":
+            print(json.dumps(client._post("/v1/conversation/turn", timeout=300.0), indent=2))
+        elif args.cmd == "conversation-sleep":
+            print(json.dumps(client._post("/v1/conversation/sleep"), indent=2))
         elif args.cmd == "cursor-status":
             print(json.dumps(client._get("/v1/ai/status"), indent=2))
         elif args.cmd == "cursor-auth-check":

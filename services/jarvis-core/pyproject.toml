@@ -33,6 +33,7 @@ dependencies = [
 
 [project.scripts]
 jarvis-core = "jarvis_core.__main__:main"
+jarvis-interactive = "jarvis_core.interactive:main"
 
 [tool.uv.sources]
 jarvis-contracts = { workspace = true }

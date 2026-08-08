@@ -222,6 +222,87 @@ class Database:
             ).fetchall()
         return [dict(r) for r in rows]
 
+    def record_audio_metric(self, session_id: str | None, metric_name: str, metric_value: float) -> None:
+        self._conn.execute(
+            "INSERT INTO audio_metrics(session_id, metric_name, metric_value, occurred_at) VALUES (?, ?, ?, ?)",
+            (session_id, metric_name, float(metric_value), utc_now_iso()),
+        )
+        self._conn.commit()
+
+    def recent_audio_metrics(self, *, session_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        if session_id:
+            rows = self._conn.execute(
+                "SELECT * FROM audio_metrics WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+                (session_id, limit),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM audio_metrics ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
+    def record_conversation_turn(
+        self,
+        session_id: str,
+        *,
+        turn_id: str | None = None,
+        conversation_state: str | None = None,
+        intent: str | None = None,
+        route: str | None = None,
+        tool_id: str | None = None,
+        model_id: str | None = None,
+        profile_id: str | None = None,
+        reason_code: str | None = None,
+        interruption_reason: str | None = None,
+        latency_first_audio_ms: float | None = None,
+        latency_total_ms: float | None = None,
+        capability_ids: list[str] | None = None,
+        tool_result_status: str | None = None,
+    ) -> None:
+        """Metadata only — never raw audio, prompts, responses or screenshots."""
+        self._conn.execute(
+            """
+            INSERT INTO conversation_turns(
+                session_id, turn_id, conversation_state, intent, route, tool_id,
+                model_id, profile_id, reason_code, interruption_reason,
+                latency_speech_end_to_first_audio_ms, latency_total_turn_ms,
+                capability_ids_json, tool_result_status, occurred_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                session_id,
+                turn_id,
+                conversation_state,
+                intent,
+                route,
+                tool_id,
+                model_id,
+                profile_id,
+                reason_code,
+                interruption_reason,
+                float(latency_first_audio_ms) if latency_first_audio_ms is not None else None,
+                float(latency_total_ms) if latency_total_ms is not None else None,
+                json.dumps(capability_ids or [], ensure_ascii=False),
+                tool_result_status,
+                utc_now_iso(),
+            ),
+        )
+        self._conn.commit()
+
+    def recent_conversation_turns(self, *, session_id: str | None = None, limit: int = 50) -> list[dict[str, Any]]:
+        if session_id:
+            rows = self._conn.execute(
+                "SELECT * FROM conversation_turns WHERE session_id = ? ORDER BY id DESC LIMIT ?",
+                (session_id, limit),
+            ).fetchall()
+        else:
+            rows = self._conn.execute(
+                "SELECT * FROM conversation_turns ORDER BY id DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
+        return [dict(r) for r in rows]
+
     def insert_error(self, code: str, message: str, session_id: str | None = None, details: dict | None = None) -> str:
         error_id = new_id("err")
         self._conn.execute(

@@ -1,7 +1,7 @@
 [project]
 name = "jarvis"
 version = "0.1.0"
-description = "Jarvis local assistant core — Phase 9"
+description = "Jarvis local assistant core — Phase 10"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -115,6 +115,8 @@ markers = [
   "wgc_real: tests that require a working Windows Graphics Capture backend (deselected by default)",
   "cursor_vision_real: real Cursor multimodal vision tests after credential rotation (deselected by default)",
   "cursor_vision_capability_real: real model vision capability probe after credential rotation (deselected by default)",
+  "conversational_real: integrated conversational runtime (may use real Windows; Cursor optional)",
+  "conversation_cursor_real: conversational path with real Cursor after credential rotation (deselected by default)",
   "optional: optional security/network checks that still run in the default suite",
 ]
-addopts = "-m \"not hardware and not cursor_real and not windows_real and not memory_real and not obsidian_real and not graphify_real and not developer_real and not cursor_developer_real and not browser_real and not vision_real and not wgc_real and not cursor_vision_real and not cursor_vision_capability_real\""
+addopts = "-m \"not hardware and not cursor_real and not windows_real and not memory_real and not obsidian_real and not graphify_real and not developer_real and not cursor_developer_real and not browser_real and not vision_real and not wgc_real and not cursor_vision_real and not cursor_vision_capability_real and not conversational_real and not conversation_cursor_real\""

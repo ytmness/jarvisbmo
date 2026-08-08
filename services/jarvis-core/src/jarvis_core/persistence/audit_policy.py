@@ -41,6 +41,8 @@ AUDIT_EVENT_ALLOWLIST = frozenset(
         "audio.tts.completed",
         "audio.tts.cancelled",
         "audio.tts.failed",
+        "audio.barge_in.detected",
+        "voice.latency.recorded",
         "audio.model.installed",
         "audio.model.verified",
         "audio.model.benchmark.completed",

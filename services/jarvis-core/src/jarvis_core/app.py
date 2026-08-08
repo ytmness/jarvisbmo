@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import os
 import secrets
@@ -74,6 +75,8 @@ class SessionRuntime:
     state_machine: StateMachine
     broker: ToolBroker
     audio: Any | None = None
+    conversation: Any | None = None
+    last_voice_trace: dict[str, Any] | None = None
 
 
 @dataclass
@@ -98,6 +101,9 @@ class AppContext:
     developer: Any | None = None
     browser: Any | None = None
     vision: Any | None = None
+    effective_modes: dict[str, str] = field(default_factory=dict)
+    persona: Any | None = None
+    wake_backend_factory: Any | None = None
 
     @classmethod
     def create(cls, root: Path | None = None, config: JarvisRuntimeConfig | None = None) -> AppContext:
@@ -166,7 +172,32 @@ class AppContext:
             browser=browser_service,
             vision=vision_service,
         )
+        try:
+            from jarvis_ai_contracts.persona import default_persona_path, load_persona
+
+            ctx.persona = load_persona(default_persona_path(root))
+        except Exception:
+            ctx.persona = None
         ctx.ai = ctx._build_ai()
+        ctx.effective_modes = {
+            "audio": str(audio_services.get("mode") or "unknown"),
+            "windows": os.environ.get("JARVIS_WINDOWS_MODE")
+            or ("fake" if os.environ.get("PYTEST_CURRENT_TEST") else "real"),
+            "vision": os.environ.get("JARVIS_VISION_MODE")
+            or ("fake" if os.environ.get("PYTEST_CURRENT_TEST") else "auto"),
+            "browser": os.environ.get("JARVIS_BROWSER_MODE")
+            or ("fake" if os.environ.get("PYTEST_CURRENT_TEST") else "playwright"),
+            "graph": os.environ.get("JARVIS_GRAPH_MODE", "fake"),
+            "memory": os.environ.get("JARVIS_MEMORY_MODE")
+            or ("fake" if os.environ.get("PYTEST_CURRENT_TEST") else "markdown"),
+            "cursor": os.environ.get("JARVIS_CURSOR_MODE", "simulated"),
+            "wake": os.environ.get("JARVIS_WAKE_MODE", "push_to_talk"),
+        }
+        if logger is not None:
+            try:
+                logger.info("jarvis.effective_modes %s", ctx.effective_modes)
+            except Exception:
+                pass
         return ctx
 
     @staticmethod
@@ -630,7 +661,14 @@ class AppContext:
             mode=mode,
             tsx_cli=self.root / "node_modules" / "tsx" / "dist" / "cli.mjs",
         )
-        orch = AiOrchestrator(root=self.root, bus=self.bus, adapter=client, db=self.db)
+        orch = AiOrchestrator(
+            root=self.root,
+            bus=self.bus,
+            adapter=client,
+            db=self.db,
+            registry=self.registry,
+            persona=self.persona,
+        )
 
         async def _submit(session_id: str, **kwargs):
             return await self.submit_tool(session_id, **kwargs)
@@ -686,7 +724,11 @@ class AppContext:
         }
 
     def create_session(self) -> SessionRuntime:
+        from jarvis_audio.conversation import ConversationSession
         from jarvis_audio.pipeline.engine import AudioPipeline
+        from jarvis_audio.wakeword import build_wake_backend
+        from jarvis_core.ai.intent_router import IntentRouter
+        from jarvis_memory_contracts.models import ContextPack
 
         session_id = new_id("ses")
         token = secrets.token_urlsafe(24)
@@ -699,6 +741,12 @@ class AppContext:
             audit_sink=self.audit,
             risk_resolver=self.risk_resolver,
         )
+        speech_rate = 1
+        if self.persona is not None:
+            try:
+                speech_rate = int(self.persona.voice.speech_rate)
+            except Exception:
+                speech_rate = 1
         audio = AudioPipeline(
             session_id=session_id,
             state_machine=sm,
@@ -709,18 +757,349 @@ class AppContext:
             transcriber=self.audio_services["transcriber"],
             speech=self.audio_services["speech"],
             model_name=os.environ.get("JARVIS_WHISPER_MODEL", "small"),
+            db=self.db,
+            speech_rate=speech_rate,
+            keep_conversation_active=True,
         )
+        router = IntentRouter()
+        from jarvis_audio_contracts.response_style import ResponseStylePolicy
+        from jarvis_core.ai.ai_request_context import AiRequestContextBuilder
+        from jarvis_core.ai.model_router import ModelRouter
+        from jarvis_core.ai.tool_capability_context import ToolCapabilityContextBuilder
+        from jarvis_core.diagnostics.capability_errors import classify_tool_result
+
+        style_policy = ResponseStylePolicy()
+        model_router = ModelRouter(self.ai.catalog) if self.ai is not None else None
+
+        def _capability_text(*, profile_id: str = "conversation-fast") -> str:
+            try:
+                return ToolCapabilityContextBuilder.from_app(self).build_text(profile_id=profile_id)
+            except Exception:
+                return ""
+
+        def _session_turns(sid: str) -> str:
+            if self.ai is None:
+                return ""
+            try:
+                return self.ai._format_session_turns(sid) or ""
+            except Exception:
+                return ""
+
+        context_builder = AiRequestContextBuilder(
+            memory=self.memory,
+            browser=getattr(self, "browser", None),
+            code_graph=getattr(self, "code_graph", None),
+            vision=getattr(self, "vision", None),
+            persona=self.persona,
+            capability_text_fn=_capability_text,
+            session_turns_fn=_session_turns,
+        )
+        last_routing: dict[str, Any] = {}
+        last_context: dict[str, Any] = {}
+
+        async def _resolve_volume_args(arguments: dict[str, Any]) -> dict[str, Any]:
+            """Support absolute level or relative delta via get+set."""
+            if "level" in arguments and arguments.get("relative") is None:
+                return {"level": int(arguments["level"])}
+            relative = arguments.get("relative")
+            delta = int(arguments.get("delta") or 10)
+            current = 50
+            try:
+                from jarvis_contracts.enums import RiskLevel
+
+                got = await self.submit_tool(
+                    session_id,
+                    tool_id="audio.volume.get",
+                    arguments={},
+                    expected_risk=RiskLevel.L0
+                    if hasattr(RiskLevel, "L0")
+                    else RiskLevel.L1,
+                )
+                payload = getattr(got, "result", None) or {}
+                if isinstance(payload, dict) and payload.get("level") is not None:
+                    current = int(payload["level"])
+            except Exception:
+                pass
+            if relative == "down":
+                level = max(0, current - delta)
+            else:
+                level = min(100, current + delta)
+            return {"level": level}
+
+        async def _intent_handler(transcript: str) -> dict | None:
+            routed = router.route(transcript)
+            intent_val = getattr(routed.intent, "value", str(routed.intent))
+            last_routing.clear()
+            last_routing.update(
+                {
+                    "intent": intent_val,
+                    "route": routed.route,
+                    "confidence": routed.confidence,
+                    "tool_id": routed.tool_id,
+                    "needs_ai": routed.needs_ai,
+                    "ambiguity": routed.ambiguity,
+                    "reason_code": routed.reason_code,
+                    "style_class": routed.style_class,
+                }
+            )
+            if routed.route in {"sleep", "stop"}:
+                if routed.route == "stop" and routed.tool_id:
+                    try:
+                        from jarvis_contracts.enums import RiskLevel
+
+                        await self.submit_tool(
+                            session_id,
+                            tool_id=routed.tool_id,
+                            arguments=routed.arguments or {},
+                            expected_risk=RiskLevel.L1,
+                        )
+                    except Exception:
+                        pass
+                speak = routed.speak or style_policy.acknowledge(
+                    style_policy.choose_class(style_class=routed.style_class)
+                )
+                return {
+                    "status": "local_" + routed.route,
+                    "route": routed.route,
+                    "intent": intent_val,
+                    "speak_text": speak,
+                    "reason_code": routed.reason_code,
+                }
+            if routed.route != "fast_path" or not routed.tool_id:
+                return None
+            if routed.confidence < router.confidence_threshold:
+                last_routing["reason_code"] = "low_confidence_ai_fallback"
+                return None
+            from jarvis_contracts.enums import RiskLevel
+
+            risk_map = getattr(self.registry, "risk_map", lambda: {})()
+            risk = risk_map.get(routed.tool_id) or RiskLevel.L1
+            args = dict(routed.arguments or {})
+            if routed.tool_id == "audio.volume.set" and args.get("relative"):
+                args = await _resolve_volume_args(args)
+
+            trace = getattr(audio, "current_trace", None)
+            if trace is not None:
+                trace.mark("action_started")
+            result = await self.submit_tool(
+                session_id,
+                tool_id=routed.tool_id,
+                arguments=args,
+                expected_risk=risk,
+            )
+            if trace is not None:
+                trace.mark("action_verified")
+            status_val = getattr(getattr(result, "status", None), "value", str(getattr(result, "status", "")))
+            payload = getattr(result, "result", None) or {}
+            if not isinstance(payload, dict):
+                payload = {}
+            err_code = getattr(result, "error_code", None)
+            cap_code, speak_err = classify_tool_result(
+                tool_id=routed.tool_id,
+                status=status_val,
+                error_code=err_code,
+                result_payload=payload if isinstance(payload, dict) else {},
+            )
+            style_cls = style_policy.choose_class(style_class=routed.style_class, intent=routed.tool_id)
+            speak = routed.speak or style_policy.acknowledge(style_cls)
+            if status_val == "confirmation_required":
+                speak = speak_err
+            elif status_val == "policy_denied":
+                speak = speak_err
+            elif status_val not in {"completed", "partial"}:
+                speak = speak_err
+            elif routed.tool_id in {"window.active", "window.list", "obsidian.search", "audio.volume.get", "system.get_status"}:
+                if routed.tool_id == "window.active":
+                    title = (payload.get("window") or payload).get("title") if isinstance(payload, dict) else None
+                    if title:
+                        speak = f"Ventana activa: {title}."
+                elif routed.tool_id == "audio.volume.get":
+                    level = payload.get("level") if isinstance(payload, dict) else None
+                    if level is not None:
+                        speak = f"Volumen al {level} por ciento."
+                elif routed.tool_id == "audio.volume.set":
+                    speak = f"Volumen al {args.get('level')} por ciento."
+                elif routed.tool_id == "window.list":
+                    windows = payload.get("windows") if isinstance(payload, dict) else None
+                    n = len(windows) if isinstance(windows, list) else payload.get("count")
+                    if n is not None:
+                        speak = f"Hay {n} ventanas."
+                elif routed.tool_id == "system.get_status":
+                    speak = "Runtime listo."
+                elif routed.tool_id == "obsidian.search":
+                    hits = payload.get("results") or payload.get("hits") or []
+                    speak = f"Encontré {len(hits)} notas." if isinstance(hits, list) else "Búsqueda lista."
+            last_routing["tool_result_status"] = status_val
+            last_routing["capability_status"] = cap_code
+            return {
+                "status": status_val,
+                "route": "fast_path",
+                "intent": intent_val,
+                "tool_id": routed.tool_id,
+                "speak_text": speak,
+                "tool_result_status": status_val,
+                "capability_status": cap_code,
+                "reason_code": routed.reason_code,
+            }
+
+        audio.intent_handler = _intent_handler
         if self.ai is not None:
+            audio.ai_orchestrator = self.ai
+
+            async def _cancel_generation() -> None:
+                eid = getattr(self.ai, "active_execution_id", None)
+                if eid and hasattr(self.ai, "cancel"):
+                    await self.ai.cancel(eid)
+
+            audio.cancel_generation = _cancel_generation
+
+        if self.ai is not None:
+            from jarvis_audio_contracts.models import SpeechRequest
+            from jarvis_audio_contracts.speakable import for_speech
+            from jarvis_audio_contracts.speech_formatter import SpeechFormatter
+            from jarvis_audio_contracts.tts_queue import TtsQueue
+            from jarvis_contracts.ids import new_id as _new_id
+
+            stream_tts = os.environ.get("JARVIS_TTS_STREAM", "").strip().lower() in {"1", "true", "yes"}
+            stream_formatter = SpeechFormatter()
+            spoken_prefix = {"text": ""}
+            stream_queue_holder: dict[str, Any] = {"queue": None}
+
+            async def _on_delta(execution_id: str, full_text: str, is_final: bool) -> None:
+                if not stream_tts:
+                    return
+                chunks = stream_formatter.finalize(full_text) if is_final else stream_formatter.feed(full_text)
+                q: TtsQueue | None = stream_queue_holder.get("queue")
+                if q is None:
+                    async def _on_first() -> None:
+                        tr = getattr(audio, "current_trace", None)
+                        if tr is not None and not tr.has("tts_first_audio"):
+                            tr.mark("tts_first_audio")
+                        if tr is not None and not tr.has("first_tts_chunk_ready"):
+                            tr.mark("first_tts_chunk_ready")
+
+                    q = TtsQueue(
+                        speech=audio.speech,
+                        session_id=session_id,
+                        rate=speech_rate,
+                        on_first_audio=_on_first,
+                    )
+                    stream_queue_holder["queue"] = q
+                    audio.active_tts_queue = q
+
+                    async def _runner() -> None:
+                        await q.run()
+
+                    stream_queue_holder["task"] = asyncio.create_task(_runner())
+                for chunk in chunks:
+                    cleaned = for_speech(chunk) or chunk
+                    if not cleaned:
+                        continue
+                    q.enqueue(cleaned)
+                    spoken_prefix["text"] += cleaned + " "
+                    self.ai._streamed_speech = True
+                if is_final and q is not None:
+                    q.close()
+                    task = stream_queue_holder.get("task")
+                    if task is not None:
+                        try:
+                            await task
+                        except Exception:
+                            pass
+                    stream_queue_holder["queue"] = None
+                    stream_queue_holder["task"] = None
+
+            if stream_tts:
+                self.ai.on_response_delta = _on_delta
+                self.ai._streamed_speech = False
 
             async def _ai_ask(prompt: str) -> dict:
+                decision = router.route(prompt)
+                profile_override = os.environ.get("JARVIS_AI_PROFILE") or None
+                if model_router is not None:
+                    profile_id, _ = model_router.resolve(decision, profile_override=profile_override)
+                else:
+                    profile_id = profile_override or "conversation-fast"
+                assembled = await context_builder.build(
+                    prompt=prompt,
+                    decision=decision,
+                    session_id=session_id,
+                    project_id=os.environ.get("JARVIS_PROJECT_ID"),
+                    profile_id=profile_id,
+                )
+                last_context.clear()
+                last_context.update(
+                    {
+                        "included": list(assembled.included),
+                        "budgets": dict(assembled.budgets),
+                        "intent": getattr(decision.intent, "value", str(decision.intent)),
+                        "notes": list(assembled.notes),
+                    }
+                )
+                context_pack = assembled.memory_pack
+                if context_pack is not None and not isinstance(context_pack, ContextPack):
+                    try:
+                        context_pack = ContextPack.model_validate(context_pack)
+                    except Exception:
+                        context_pack = None
+                last_routing["profile_id"] = profile_id
+                last_routing["needs_ai"] = True
+                if stream_tts:
+                    stream_formatter.reset()
+                    self.ai._streamed_speech = False
+                    stream_queue_holder["queue"] = None
+                style_hint = style_policy.prompt_hint(
+                    style_policy.choose_class(style_class=decision.style_class)
+                )
+                enriched = f"{prompt}\n\n[{style_hint}]" if style_hint else prompt
+                # Bridge first-token mark into the active voice LatencyTrace.
+                def _mark_first_token() -> None:
+                    tr = getattr(audio, "current_trace", None)
+                    if tr is not None and not tr.has("ai_first_token"):
+                        tr.mark("ai_first_token")
+                        if not tr.has("cursor_first_token"):
+                            tr.mark("cursor_first_token")
+
+                self.ai.on_first_token = _mark_first_token
                 return await self.ai.ask(
                     session_id=session_id,
                     state_machine=sm,
-                    prompt=prompt,
-                    profile_id=os.environ.get("JARVIS_AI_PROFILE", "general-assistant"),
+                    prompt=enriched,
+                    profile_id=profile_id,
+                    context_pack=context_pack,
+                    graph_context_pack=assembled.graph_pack,
+                    web_context_pack=assembled.web_pack,
+                    visual_context_pack=assembled.visual_pack,
+                    project_id=os.environ.get("JARVIS_PROJECT_ID"),
+                    code_graph=getattr(self, "code_graph", None),
+                    capability_text=assembled.capability_text,
+                    conversation_block=assembled.session_block,
                 )
 
             audio.ai_ask = _ai_ask
+
+        wake = build_wake_backend(os.environ.get("JARVIS_WAKE_MODE", "push_to_talk"))
+        followup_s = int(os.environ.get("JARVIS_CONVERSATION_FOLLOWUP_TIMEOUT_SECONDS", "45"))
+        idle_s = int(
+            os.environ.get(
+                "JARVIS_CONVERSATION_IDLE_SLEEP_SECONDS",
+                os.environ.get("JARVIS_CONVERSATION_IDLE_MS", "90000"),
+            )
+        )
+        # Accept legacy ms value (>1000) as milliseconds.
+        if idle_s > 1000:
+            idle_s = idle_s // 1000
+        conversation = ConversationSession(
+            session_id=session_id,
+            state_machine=sm,
+            audio=audio,
+            wake=wake,
+            followup_timeout_seconds=followup_s,
+            idle_sleep_seconds=idle_s,
+            db=self.db,
+        )
+        conversation.last_routing = last_routing
+        conversation.last_context = last_context
 
         self.db.create_session(session_id, hash_token(token), state=AssistantState.IDLE.value)
         runtime = SessionRuntime(
@@ -729,6 +1108,7 @@ class AppContext:
             state_machine=sm,
             broker=broker,
             audio=audio,
+            conversation=conversation,
         )
         self.sessions[session_id] = runtime
         return runtime

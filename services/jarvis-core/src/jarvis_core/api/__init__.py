@@ -43,6 +43,15 @@ class AiRequestBody(BaseModel):
     profile_id: str = "general-assistant"
 
 
+class SelectDeviceBody(BaseModel):
+    signature: str | None = None
+
+
+class SpeakBody(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+    voice_id: str | None = None
+
+
 def create_app(ctx: AppContext | None = None) -> FastAPI:
     ctx = ctx or AppContext.create()
     app = FastAPI(title="Jarvis Core", version="0.1.0")
@@ -71,6 +80,7 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
                 "broker": "up",
                 "policy": "up",
             },
+            "modes": getattr(ctx, "effective_modes", {}),
         }
 
     @app.post("/v1/sessions", response_model=CreateSessionResponse)
@@ -163,9 +173,6 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
         )
         return {"devices": [d.model_dump(mode="json") for d in devices]}
 
-    class SelectDeviceBody(BaseModel):
-        signature: str | None = None
-
     @app.post("/v1/audio/devices/select")
     async def select_device(body: SelectDeviceBody, session_id: str = Depends(require_session)) -> dict[str, Any]:
         runtime = ctx.get_session(session_id)
@@ -187,7 +194,205 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
     async def capture_start(session_id: str = Depends(require_session)) -> dict[str, Any]:
         runtime = ctx.get_session(session_id)
         assert runtime and runtime.audio
-        return await runtime.audio.push_to_talk()
+        result = await runtime.audio.push_to_talk()
+        runtime.last_voice_trace = {
+            "VOICE": {
+                "speech_end_to_first_audio_ms": (result.get("latency") or {}).get("speech_end_to_first_audio_ms"),
+                "route": result.get("route"),
+                "intent": result.get("intent"),
+                "barge_in": result.get("barge_in"),
+            },
+            "LATENCY": result.get("latency"),
+            "STATE": runtime.state_machine.state.value,
+            "ROUTING": {"route": result.get("route"), "intent": result.get("intent")},
+            "TOOLS": {"requested": (result.get("ai") or {}).get("tool_id") or result.get("tool_id")},
+            "MEMORY": {"context_included": None},
+            "VISION": {},
+        }
+        return result
+
+    @app.get("/v1/voice/trace")
+    async def voice_trace(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        import json as _json
+
+        runtime = ctx.get_session(session_id)
+        assert runtime
+        latency = getattr(runtime.audio, "last_latency", None) if runtime.audio else None
+        audit = ctx.db.recent_audit(session_id=session_id, limit=40)
+        tool_events: list[dict[str, Any]] = []
+        for e in audit:
+            et = str(e.get("event_type", ""))
+            if not et.startswith(("ai.tool", "tool.", "policy.")):
+                continue
+            keys: list[str] = []
+            raw = e.get("payload_json")
+            if isinstance(raw, str):
+                try:
+                    keys = list(_json.loads(raw).keys())
+                except Exception:
+                    keys = []
+            tool_events.append({"type": et, "payload_keys": keys})
+        return {
+            "VOICE": {
+                "last_transcript_chars": len(getattr(runtime.audio, "last_transcript", "") or "")
+                if runtime.audio
+                else 0,
+                "noise_floor": getattr(runtime.audio, "noise_floor", None) if runtime.audio else None,
+            },
+            "ROUTING": {
+                "route": (latency or {}).get("route"),
+                "intent": (latency or {}).get("intent"),
+            },
+            "TOOLS": {"recent": tool_events[:10]},
+            "LATENCY": latency,
+            "MEMORY": {"plane": ctx.effective_modes.get("memory")},
+            "VISION": {"mode": ctx.effective_modes.get("vision")},
+            "STATE": {
+                "assistant": runtime.state_machine.state.value,
+                "conversation": getattr(runtime.conversation, "activity", None),
+            },
+            "modes": ctx.effective_modes,
+        }
+
+    @app.get("/v1/capabilities")
+    async def capabilities(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        from jarvis_core.diagnostics.capability_matrix import build_capability_matrix
+
+        return build_capability_matrix(ctx)
+
+    @app.post("/v1/conversation/wake")
+    async def conversation_wake(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.conversation
+        if hasattr(runtime.conversation, "activate"):
+            return await runtime.conversation.activate(source="api", speak_ack=True)
+        return await runtime.conversation.wake_up()
+
+    @app.post("/v1/conversation/turn")
+    async def conversation_turn(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.conversation
+        return await runtime.conversation.run_turn(source="api")
+
+    @app.post("/v1/conversation/sleep")
+    async def conversation_sleep(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.conversation
+        await runtime.conversation.enter_dormant()
+        if ctx.ai is not None and hasattr(ctx.ai, "clear_session_memory"):
+            try:
+                ctx.ai.clear_session_memory(session_id)
+            except Exception:
+                pass
+        return {
+            "status": "dormant",
+            "state": runtime.state_machine.state.value,
+            "conversation": getattr(runtime.conversation, "activity", None),
+        }
+
+    @app.get("/v1/conversation/status")
+    async def conversation_status(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        from jarvis_core.diagnostics.capability_registry import build_capability_registry
+
+        runtime = ctx.get_session(session_id)
+        assert runtime
+        conv = runtime.conversation
+        caps = build_capability_registry(ctx)
+        return {
+            "STATE": {
+                "assistant": runtime.state_machine.state.value,
+                "conversation": getattr(conv, "activity", None),
+                "public": getattr(getattr(conv, "conversation_sm", None), "to_public", lambda: {})(),
+            },
+            "ROUTING": getattr(conv, "last_routing", None) or {},
+            "MODEL": {"profile": (getattr(conv, "last_routing", None) or {}).get("profile_id")},
+            "TOOLS": {
+                "last_tool_id": (getattr(conv, "last_routing", None) or {}).get("tool_id"),
+                "implemented_count": len(caps.implemented_ids()),
+            },
+            "MEMORY": {
+                "plane": ctx.effective_modes.get("memory"),
+                "included": (getattr(conv, "last_context", None) or {}).get("included"),
+            },
+            "WEB": {"plane": ctx.effective_modes.get("browser")},
+            "VISION": {"plane": ctx.effective_modes.get("vision")},
+            "LATENCY": getattr(runtime.audio, "last_latency", None) if runtime.audio else None,
+            "warning": caps.warning_code(),
+        }
+
+    @app.get("/v1/conversation/metrics")
+    async def conversation_metrics(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime
+        latency = getattr(runtime.audio, "last_latency", None) if runtime.audio else None
+        metrics = ctx.db.recent_audio_metrics(session_id=session_id, limit=40)
+        return {
+            "LATENCY": latency,
+            "audio_metrics": metrics,
+            "speech_end_to_first_audio_ms": (latency or {}).get("speech_end_to_first_audio_ms"),
+            "total_turn_latency_ms": (latency or {}).get("total_turn_latency_ms"),
+        }
+
+    @app.get("/v1/conversation/routing-last")
+    async def conversation_routing_last(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.conversation
+        return {"ROUTING": runtime.conversation.last_routing or {}}
+
+    @app.get("/v1/conversation/context-last")
+    async def conversation_context_last(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.conversation
+        return {"CONTEXT": runtime.conversation.last_context or {}}
+
+    @app.get("/v1/conversation/persona")
+    async def conversation_persona(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        _ = session_id
+        persona = ctx.persona
+        if persona is None:
+            return {"persona": None}
+        return {
+            "persona": {
+                "assistant_name": getattr(persona, "assistant_name", None),
+                "primary_language": getattr(persona, "primary_language", None),
+                "formality": getattr(persona, "formality", None),
+                "default_verbosity": getattr(persona, "default_verbosity", None),
+                "personality_version": getattr(persona, "personality_version", None),
+                "interruption_style": getattr(persona, "interruption_style", None),
+            }
+        }
+
+    @app.get("/v1/runtime/status")
+    async def runtime_status() -> dict[str, Any]:
+        from jarvis_core.diagnostics.capability_registry import build_capability_registry
+        from jarvis_core.diagnostics.runtime_mode import resolve_startup_mode
+
+        caps = build_capability_registry(ctx)
+        modes = dict(ctx.effective_modes or {})
+        wake_mode = os.environ.get("JARVIS_WAKE_MODE", "push_to_talk")
+        wake_kind = "fake" if wake_mode == "fake" else ("push_to_talk" if wake_mode in {"push_to_talk", "ptt", ""} else wake_mode)
+        # Present Wake like other columns: real gesture backend vs fake.
+        wake_display = "fake" if wake_kind == "fake" else "push_to_talk"
+        startup = resolve_startup_mode(ctx)
+        table = {
+            "AI": modes.get("cursor") or modes.get("ai") or ("simulated" if ctx.ai is None else "real"),
+            "Windows": modes.get("windows", "unknown"),
+            "Audio": modes.get("audio", "unknown"),
+            "Memory": modes.get("memory", "unknown"),
+            "Graphify": modes.get("graph", "unknown"),
+            "Browser": modes.get("browser", "unknown"),
+            "Vision": modes.get("vision", "unknown"),
+            "Wake": wake_display,
+        }
+        warning = caps.warning_code()
+        return {
+            "backends": table,
+            "modes": modes,
+            "startup_mode": startup,
+            "warning": warning,
+            "INTERACTIVE_RUNTIME_HAS_FAKE_BACKENDS": warning == "INTERACTIVE_RUNTIME_HAS_FAKE_BACKENDS",
+            "capabilities": caps.list_public()[:30],
+        }
 
     @app.post("/v1/audio/capture/cancel")
     async def capture_cancel(session_id: str = Depends(require_session)) -> dict[str, Any]:
@@ -199,10 +404,6 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
     @app.get("/v1/audio/voices")
     async def audio_voices(session_id: str = Depends(require_session)) -> dict[str, Any]:
         return {"voices": ctx.audio_services["speech"].list_voices()}
-
-    class SpeakBody(BaseModel):
-        text: str = Field(min_length=1, max_length=4000)
-        voice_id: str | None = None
 
     @app.post("/v1/audio/speak")
     async def audio_speak(body: SpeakBody, session_id: str = Depends(require_session)) -> dict[str, Any]:
@@ -284,17 +485,30 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
 
     @app.post("/v1/ai/requests")
     async def ai_requests(payload: AiRequestBody, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        """Legacy/diagnostic AI entry — prefers ConversationRuntime path when available.
+
+        Marked as diagnostics-facing: does not activate wake/DORMANT, but uses IntentRouter
+        + AiRequestContextBuilder via audio.ai_ask when the session was created with Phase 10 wiring.
+        """
         if ctx.ai is None:
             raise HTTPException(status_code=503, detail="ai unavailable")
         runtime = ctx.get_session(session_id)
         assert runtime
         await ctx.ai.adapter.start()
-        result = await ctx.ai.ask(
-            session_id=session_id,
-            state_machine=runtime.state_machine,
-            prompt=payload.prompt,
-            profile_id=payload.profile_id,
-        )
+        # Prefer the conversational ai_ask closure (router + selective context).
+        if runtime.audio is not None and getattr(runtime.audio, "ai_ask", None) is not None:
+            result = await runtime.audio.ai_ask(payload.prompt)
+            if isinstance(result, dict):
+                result = {**result, "entry": "conversation_ai_ask", "legacy_endpoint": True}
+        else:
+            result = await ctx.ai.ask(
+                session_id=session_id,
+                state_machine=runtime.state_machine,
+                prompt=payload.prompt,
+                profile_id=payload.profile_id,
+            )
+            if isinstance(result, dict):
+                result = {**result, "entry": "raw_ai_ask", "legacy_endpoint": True}
         # Optional TTS for non-voice clients
         if result.get("speak_text"):
             from jarvis_audio_contracts.models import SpeechRequest
