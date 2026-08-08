@@ -1,7 +1,7 @@
 # PERMISSIONS.md — Modelo de permisos L0–L4
 
-**Estado:** Normativo (Fase 0)  
-**Propietario:** ArchStack LLC  
+**Estado:** Normativo (Fase 0)
+**Propietario:** ArchStack LLC
 **Última revisión:** 2026-08-06
 
 ---
@@ -57,6 +57,10 @@ Todas las herramientas L0 y L1 del catálogo MVP, dentro de allowlists:
 - `obsidian.note.propose`
 - `obsidian.note.read`
 - `graphify.query`
+- `browser.search`
+- `browser.read`
+- `browser.find`
+- `browser.open` (L1)
 - `cursor.ask`
 - `ui.inspect`
 - `ui.find`
@@ -83,7 +87,7 @@ El usuario debe pronunciar (o escribir) el **challenge exacto**, no un “sí”
 
 ### 5.3 Confirmación con botón (L3+)
 
-En el producto objetivo: cualquier L3/L4.  
+En el producto objetivo: cualquier L3/L4.
 En el MVP: **no hay herramientas L3/L4 registradas**. Si el router detecta intención L3+, responde con rechazo y explicación. No se ofrece bypass verbal.
 
 ### 5.4 Completamente prohibido inicialmente
@@ -105,6 +109,11 @@ En el MVP: **no hay herramientas L3/L4 registradas**. Si el router detecta inten
 | Modificar `.obsidian/**` o `.git/**` libremente | — |
 | Exponer tools Windows a Cursor | — |
 | Almacenar audio completo por defecto | — |
+| Navegación a localhost / RFC1918 / metadata | Browser Plane NavigationPolicy |
+| Perfiles Chrome/Edge personales / storage_state | F8 unauthenticated-first |
+| Login, form submit, uploads, cookie tools | Fuera de F8 |
+| Playwright MCP / Cursor → Playwright directo | Prohibido |
+| Browser Plane para Developer Mode Implementer | Network deny; capability separada futura |
 
 ---
 
@@ -122,6 +131,10 @@ En el MVP: **no hay herramientas L3/L4 registradas**. Si el router detecta inten
 | `graphify.query` | L0 | Auto | `repo_id` == `project_id`; ops query/path/explain/neighbors/dependents/status; sin `graphify.refresh`; L0 ≠ release completo a Cursor |
 | `developer.plan.request` | L0 | Auto | Read-only ChangePlan; sin worktree ni escritura |
 | `developer.session.approve` | L2 | Verbal | ScopeGrant ligado a session/plan/hash/command_ids; sin commit/merge/push |
+| `browser.search` | L0 | Auto | Discovery pública; evidence vía WebContextPack; sin CAPTCHA bypass |
+| `browser.read` | L0 | Auto | Pack sanitizado UNTRUSTED; no DOM/cookies |
+| `browser.find` | L0 | Auto | Texto en página actual |
+| `browser.open` | L1 | Auto | NavigationPolicy; solo 80/443; sin auth |
 | `cursor.ask` | L0 | Auto | — |
 | `ui.inspect` | L0 | Auto | — |
 | `ui.find` | L0 | Auto | — |
@@ -137,7 +150,7 @@ En el MVP: **no hay herramientas L3/L4 registradas**. Si el router detecta inten
 | `obsidian.note.upsert` | L2 | Verbal | Solo MemoryProposal confirmado; atomic write + hash |
 | `action.undo` | L2 | Verbal | Solo mutaciones Jarvis; puede borrar creación propia |
 
-\* Por defecto L1. Una task puede marcarse L2 en el registro (ej. reiniciar servicio de dev que tumba estado).  
+\* Por defecto L1. Una task puede marcarse L2 en el registro (ej. reiniciar servicio de dev que tumba estado).
 \*\* Default L2, floor L1, nunca L0. Sin manifest → DENY (ADR-0021).
 
 ---

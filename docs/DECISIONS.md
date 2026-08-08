@@ -2,32 +2,32 @@
 
 ## ADR-0001 — Nueve estados canónicos
 
-**Contexto:** `ARCHITECTURE.md` mencionaba 4–5 estados de UI.  
-**Decisión:** Adoptar 9 estados (`IDLE…ERROR`) como máquina canónica.  
+**Contexto:** `ARCHITECTURE.md` mencionaba 4–5 estados de UI.
+**Decisión:** Adoptar 9 estados (`IDLE…ERROR`) como máquina canónica.
 **Consecuencia:** Actualizar ARCHITECTURE §9 para apuntar a `CONTRACTS.md`. UI futura puede agrupar estados.
 
 ## ADR-0002 — Namespace `diagnostics.*`
 
-**Contexto:** TOOL_CATALOG no listaba tools diagnósticas.  
-**Decisión:** Añadir tools `diagnostics.*` como **dev-only**, fuera del cupo de 15 del MVP de producto, deshabilitables por configuración futura.  
+**Contexto:** TOOL_CATALOG no listaba tools diagnósticas.
+**Decisión:** Añadir tools `diagnostics.*` como **dev-only**, fuera del cupo de 15 del MVP de producto, deshabilitables por configuración futura.
 **Consecuencia:** Actualizar TOOL_CATALOG con sección diagnóstica.
 
 ## ADR-0003 — Motor L3 sin tools L3
 
-**Contexto:** PERMISSIONS define L3/L4.  
-**Decisión:** El motor implementa denegación L3/L4; ninguna tool L3 registrada en Fase 1.  
+**Contexto:** PERMISSIONS define L3/L4.
+**Decisión:** El motor implementa denegación L3/L4; ninguna tool L3 registrada en Fase 1.
 **Consecuencia:** Coherente con “L3 no expuesto”.
 
 ## ADR-0004 — Subproceso node del adapter
 
-**Contexto:** Prohibición general de shell arbitrario.  
-**Decisión:** Permitir un único `asyncio.create_subprocess_exec` / spawn con argv fijo hacia el adaptador simulado.  
+**Contexto:** Prohibición general de shell arbitrario.
+**Decisión:** Permitir un único `asyncio.create_subprocess_exec` / spawn con argv fijo hacia el adaptador simulado.
 **Consecuencia:** Documentado en threat model; tests prohíben `shell=True`.
 
 ## ADR-0005 — Python vía uv 3.12.13
 
-**Contexto:** Alias Store de `python` sin intérprete real.  
-**Decisión:** `uv python install 3.12.13` + `.venv` + `.python-version`.  
+**Contexto:** Alias Store de `python` sin intérprete real.
+**Decisión:** `uv python install 3.12.13` + `.venv` + `.python-version`.
 **Consecuencia:** Docs de desarrollo actualizados; sin instalación admin.
 
 ## ADR-0006 — TTL de confirmación = 60s (visual)
@@ -44,7 +44,7 @@
 
 ## ADR-0009 — Persistencia por allowlist de eventos
 
-**Contexto:** `bus.subscribe(None, persist)` guardaría transcripciones.  
+**Contexto:** `bus.subscribe(None, persist)` guardaría transcripciones.
 **Decisión:** Solo event_types allowlisted; redactor elimina texto/PCM.
 
 ## ADR-0010 — TTL por canal de confirmación
@@ -325,3 +325,63 @@
 ## ADR-0063 — Development artifacts ephemeral
 
 **Decisión:** Worktrees, agent workspaces y graphs de sesión viven fuera del repo; cleanup con retención y bloqueo si hay cambios no preservados.
+
+## ADR-0064 — Playwright as BrowserBackend
+
+**Decisión:** El BrowserBackend de producción es Playwright 1.61.0. No Selenium, Puppeteer ni Playwright MCP.
+
+## ADR-0065 — Chromium-only during Phase 8
+
+**Decisión:** Solo se instala Chromium. Firefox/WebKit quedan fuera de F8.
+
+## ADR-0066 — Dedicated Playwright browser binaries
+
+**Decisión:** Binarios bajo data/runtime/tools/playwright-browsers/ con PLAYWRIGHT_BROWSERS_PATH. Sin fallback a browsers globales.
+
+## ADR-0067 — Personal browser profiles prohibited
+
+**Decisión:** Prohibido channel=chrome|msedge, User Data personal, cookies, password managers y extensiones del usuario.
+
+## ADR-0068 — Ephemeral BrowserContexts by default
+
+**Decisión:** Modo default ephemeral. Cada operación usa un BrowserContext aislado y se cierra al terminar.
+
+## ADR-0069 — No authenticated browsing in Phase 8
+
+**Decisión:** F8 es unauthenticated-first. Login Gmail/bancos/GitHub privado → AUTHENTICATED_BROWSER_UNSUPPORTED.
+
+## ADR-0070 — Storage state persistence disabled
+
+**Decisión:** No context.storage_state() en production. Tests solo con vault/fixture temporal.
+
+## ADR-0071 — Browser content treated as untrusted
+
+**Decisión:** Todo contenido web es UNTRUSTED_EXTERNAL_CONTENT hacia Cursor. No altera tools, policy ni permissions.
+
+## ADR-0072 — NavigationPolicy before every navigation and redirect
+
+**Decisión:** Cada URL (incluida redirect) pasa por NavigationPolicy antes de continuar.
+
+## ADR-0073 — Private-network destinations denied
+
+**Decisión:** Deny localhost, RFC1918, link-local, IPv6 privados y metadata endpoints, con DNS previo y revalidación post-conexión.
+
+## ADR-0074 — No arbitrary page JavaScript from Cursor
+
+**Decisión:** No existe tool de page.evaluate. Solo JS fijo y revisado dentro del BrowserBackend.
+
+## ADR-0075 — No automatic download execution
+
+**Decisión:** Downloads quarantine-only; ejecutables bloqueados; nunca abrir/ejecutar/extraer automáticamente; bytes no van a Cursor.
+
+## ADR-0076 — WebContextPack boundary
+
+**Decisión:** WebContextPack es la única representación web que Cursor recibe (tras filters, secret scan, ranking y budget).
+
+## ADR-0077 — Browser Plane separate from Windows Plane
+
+**Decisión:** Chromium aislado lo controla Playwright. Sin UI Automation sobre el browser plane.
+
+## ADR-0078 — Browser Plane unavailable to Developer Mode by default
+
+**Decisión:** Implementer no recibe tools browser.*; network F7 permanece deny. Investigación web durante coding será capability futura explícita.

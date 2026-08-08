@@ -120,6 +120,27 @@ SemÃ¡ntica reforzada:
 
 Operaciones internas (no model-facing): creaciÃ³n de worktree, git diff, graph delta, SafeCommandRunner, orquestaciÃ³n de reviewer, cleanup.
 
+### 5.0d Extensiones Browser Plane (Fase 8)
+
+> **ADR-0064…0078:** Playwright aisla Chromium; Cursor solo recibe WebContextPack. Sin aliases web.* / playwright.* / chrome.* como tools. Sin Playwright MCP.
+
+| Tool | Risk | Auth | Notas |
+|---|---|---|---|
+| `browser.search` | L0 | Auto | Discovery pública; no libera DOM; evidencia vía páginas reales |
+| `browser.read` | L0 | Auto | WebContextPack sanitizado; L0 ≠ release completo a Cursor |
+| `browser.find` | L0 | Auto | Búsqueda de texto en página actual de la sesión |
+| `browser.open` | L1 | Auto | Navegación sujeta a NavigationPolicy (SSRF/puertos/esquemas) |
+
+**No model-facing en F8** (API/CLI local únicamente; riesgo baseline documentado):
+
+| Capability | Baseline risk | Nota |
+|---|---|---|
+| `tabs.list` | L0 | Lista tabs de la sesión browser |
+| `back` / `forward` | L1 | Historial de la sesión efímera |
+| `tabs.open` / `tabs.close` | L1 | Sujetos a max_pages_per_session |
+
+Sin submit, sin login, sin evaluate, sin tool de cookies, sin uploads.
+
 ### 5.1 Tools diagnÃ³sticas de Fase 1 (fuera del cupo de 15)
 
 > **ADR-0002:** namespace `diagnostics.*` para desarrollo y pruebas. No cuentan en el cupo de producto. Deshabilitables por configuraciÃ³n en fases posteriores. Implementadas en Fase 1 junto con controles de sesiÃ³n.
@@ -943,6 +964,106 @@ Rechaza: replace_entire_note, delete, rename, move, bulk_write, path fuera del v
 Si no hay estrategia o expirÃ³: `POLICY_DENIED` / `NOT_FOUND`.
 
 **Challenge ejemplo:** `confirmo deshacer nota de riesgos`
+
+---
+
+### 6.16 `browser.search`
+
+**Descripción:** Descubre candidatos vía DirectSourceResolver y/o providers públicos (DDG HTML → Brave → Bing). No libera HTML del SERP a Cursor.
+**Risk:** L0
+**Auth:** auto
+
+**Input:**
+
+`json
+{
+  type: object,
+  additionalProperties: false,
+  required: [query],
+  properties: {
+    query: { type: string, minLength: 1, maxLength: 500 },
+    preferred_domains: {
+      type: array,
+      items: { type: string, maxLength: 253 },
+      maxItems: 8
+    },
+    freshness: { type: boolean, default: false },
+    max_results: { type: integer, minimum: 1, maximum: 8, default: 8 },
+    session_id: { type: string, minLength: 1, maxLength: 64 }
+  }
+}
+`
+
+**Errores canónicos:** SEARCH_PROVIDER_BLOCKED, NETWORK_UNAVAILABLE, BUDGET_EXCEEDED, SESSION_NOT_FOUND.
+
+**Notas:** Snippets son discovery-only. Cursor no elige provider URL, selector, headers, user-agent, proxy ni JS. CAPTCHA → bloqueo sin evasión.
+
+### 6.17 `browser.read`
+
+**Descripción:** Extrae contenido estructurado de la página actual (o de URLs ya abiertas en la sesión) y construye un WebContextPack.
+**Risk:** L0
+**Auth:** auto
+
+**Input:**
+
+`json
+{
+  type: object,
+  additionalProperties: false,
+  properties: {
+    session_id: { type: string, minLength: 1, maxLength: 64 },
+    page_id: { type: string, minLength: 1, maxLength: 64 },
+    max_chars: { type: integer, minimum: 256, maximum: 20000, default: 8000 }
+  }
+}
+`
+
+**Notas:** Todo contenido es UNTRUSTED_EXTERNAL_CONTENT. Secret scan previo. Sin DOM completo, cookies, headers auth ni storage state.
+
+### 6.18 `browser.find`
+
+**Descripción:** Busca texto dentro de la página actual de la sesión browser.
+**Risk:** L0
+**Auth:** auto
+
+**Input:**
+
+`json
+{
+  type: object,
+  additionalProperties: false,
+  required: [query],
+  properties: {
+    query: { type: string, minLength: 1, maxLength: 200 },
+    session_id: { type: string, minLength: 1, maxLength: 64 },
+    max_matches: { type: integer, minimum: 1, maximum: 50, default: 20 }
+  }
+}
+`
+
+### 6.19 `browser.open`
+
+**Descripción:** Navega a una URL pública autorizada bajo NavigationPolicy.
+**Risk:** L1
+**Auth:** auto
+
+**Input:**
+
+`json
+{
+  type: object,
+  additionalProperties: false,
+  required: [url],
+  properties: {
+    url: { type: string, minLength: 8, maxLength: 2048 },
+    session_id: { type: string, minLength: 1, maxLength: 64 }
+  }
+}
+`
+
+**Errores canónicos:** NAVIGATION_PRIVATE_ADDRESS_DENIED, NAVIGATION_PORT_DENIED, NAVIGATION_SCHEME_DENIED, AUTHENTICATED_BROWSER_UNSUPPORTED, NETWORK_UNAVAILABLE, BUDGET_EXCEEDED.
+
+**Notas:** Cada redirect se revalida. Solo puertos 80/443. Sin perfiles personales. Sin login. Descargas → quarantine-only.
 
 ---
 
