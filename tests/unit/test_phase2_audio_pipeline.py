@@ -60,6 +60,18 @@ def test_voice_confirmation_grammar(text: str, expected: str) -> None:
     assert VoiceConfirmationMatcher().classify(text) == expected
 
 
+def test_voice_stop_matcher_keywords() -> None:
+    from jarvis_audio.voice_confirm import VoiceStopMatcher
+
+    matcher = VoiceStopMatcher()
+    assert matcher.is_stop("detente")
+    assert matcher.is_stop("Para ya")
+    assert matcher.is_stop("deja de hablar")
+    assert matcher.is_stop("para")
+    assert not matcher.is_stop("me parece bien")
+    assert not matcher.is_stop("para mañana vamos")
+
+
 @pytest.mark.asyncio
 async def test_pipeline_ptt_with_fakes() -> None:
     sr = 16000
@@ -84,3 +96,172 @@ async def test_pipeline_ptt_with_fakes() -> None:
     assert result["status"] == "completed"
     assert sm.state == AssistantState.IDLE
     assert result["transcript_chars"] > 0
+
+
+def _voice_pipeline(
+    frames: list[np.ndarray],
+    *,
+    transcript_texts: list[str] | None = None,
+    **kwargs,
+) -> tuple[AudioPipeline, StateMachine, FakeSpeech]:
+    bus = InMemoryEventBus()
+    sm = StateMachine(session_id="ses_test", bus=bus)
+    speech = FakeSpeech(duration_s=2.0)
+    kwargs.setdefault("barge_in_grace_ms", 0)
+    kwargs.setdefault("barge_in_min_energy", 0.0)
+    pipe = AudioPipeline(
+        session_id="ses_test",
+        state_machine=sm,
+        bus=bus,
+        devices=FakeDeviceEnumerator(),
+        capture=FakeCapture(frames),
+        vad=EnergyVad(),
+        transcriber=FakeTranscriber(texts=transcript_texts or ["hola jarvis"]),
+        speech=speech,
+        config=AudioCaptureConfig(vad=VadConfig(min_speech_ms=64, silence_to_end_ms=100), max_duration_ms=5000),
+        **kwargs,
+    )
+    return pipe, sm, speech
+
+
+def _turn_frames() -> list[np.ndarray]:
+    frame = 512  # 32 ms at 16 kHz
+    speech = (np.sin(np.linspace(0, 80, frame)) * 12000).astype(np.int16)
+    silence = np.zeros(frame, dtype=np.int16)
+    return [speech] * 25 + [silence] * 10
+
+
+def test_vad_close_tolerates_natural_pauses() -> None:
+    assert VadConfig().silence_to_end_ms == 1500
+
+
+def test_agent_profile_speaks_full_answer_by_default() -> None:
+    from jarvis_ai_contracts.models import AgentProfile
+    from jarvis_core.ai.profiles import get_profile
+
+    profile = AgentProfile(profile_id="p", display_name="P", purpose="x", workspace_relpath="tmp/p")
+    assert profile.tts_max_chars == 0
+    general = get_profile("general-assistant")
+    assert general.instructions is not None
+    assert "Eres Jarvis" in general.instructions
+    assert "2 a 5 frases" in general.instructions
+    assert get_profile("developer-assistant").instructions is None
+
+
+@pytest.mark.asyncio
+async def test_long_reply_is_spoken_without_truncation() -> None:
+    long_reply = "Puedo ayudarte con muchas cosas. " * 120
+    pipe, _, speech = _voice_pipeline(_turn_frames(), barge_in=False)
+
+    async def ai_ask(prompt: str) -> dict:
+        return {"status": "completed", "speak_text": long_reply, "execution_id": "exe_x"}
+
+    pipe.ai_ask = ai_ask
+    result = await pipe.push_to_talk()
+    assert result["reply_chars"] > 2000
+    assert speech.spoken and "Puedo ayudarte con muchas cosas" in speech.spoken[0]
+
+
+@pytest.mark.asyncio
+async def test_markdown_reply_is_spoken_as_plain_language() -> None:
+    pipe, _, speech = _voice_pipeline(_turn_frames(), barge_in=False)
+
+    async def ai_ask(prompt: str) -> dict:
+        return {
+            "status": "completed",
+            "speak_text": "## Resumen\n| A | B |\n|---|---|\n| **uno** | dos |\nPuedo ayudarte.",
+            "execution_id": "exe_x",
+        }
+
+    pipe.ai_ask = ai_ask
+    result = await pipe.push_to_talk()
+    spoken = speech.spoken[0]
+    assert "|" not in spoken
+    assert "*" not in spoken
+    assert "#" not in spoken
+    assert "Puedo ayudarte" in spoken
+    assert result["reply_chars"] == len(spoken)
+
+
+@pytest.mark.asyncio
+async def test_explicit_cap_still_truncates() -> None:
+    pipe, _, speech = _voice_pipeline(_turn_frames(), barge_in=False, tts_max_chars=100)
+
+    async def ai_ask(prompt: str) -> dict:
+        return {"status": "completed", "speak_text": "x" * 500, "execution_id": "exe_x"}
+
+    pipe.ai_ask = ai_ask
+    result = await pipe.push_to_talk()
+    assert result["reply_chars"] <= 100
+    assert len(speech.spoken[0]) <= 100
+
+
+@pytest.mark.asyncio
+async def test_barge_in_keyword_cancels_tts() -> None:
+    pipe, _, speech = _voice_pipeline(
+        _turn_frames(),
+        barge_in=True,
+        transcript_texts=["hola jarvis", "detente"],
+    )
+    result = await pipe.push_to_talk()
+    assert result["barge_in"] is True
+    assert result["speech_status"] == "cancelled"
+    assert speech.stopped is True
+
+
+@pytest.mark.asyncio
+async def test_barge_in_ignores_non_stop_speech() -> None:
+    pipe, _, speech = _voice_pipeline(
+        _turn_frames(),
+        barge_in=True,
+        transcript_texts=["hola jarvis", "me parece bien"],
+    )
+    result = await pipe.push_to_talk()
+    assert result["barge_in"] is False
+    assert result["speech_status"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_barge_in_grace_skips_monitor() -> None:
+    pipe, _, speech = _voice_pipeline(
+        _turn_frames(),
+        barge_in=True,
+        barge_in_grace_ms=5000,
+        transcript_texts=["hola jarvis", "detente"],
+    )
+    result = await pipe.push_to_talk()
+    assert result["barge_in"] is False
+    assert result["speech_status"] == "completed"
+    assert speech.stopped is False
+
+
+@pytest.mark.asyncio
+async def test_barge_in_disabled_lets_tts_finish() -> None:
+    pipe, _, speech = _voice_pipeline(_turn_frames(), barge_in=False)
+    result = await pipe.push_to_talk()
+    assert result["barge_in"] is False
+    assert result["speech_status"] == "completed"
+
+
+@pytest.mark.asyncio
+async def test_voice_debug_text_is_opt_in(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("JARVIS_VOICE_DEBUG", raising=False)
+    pipe, _, _ = _voice_pipeline(_turn_frames(), barge_in=False)
+    assert "debug" not in await pipe.push_to_talk()
+
+    monkeypatch.setenv("JARVIS_VOICE_DEBUG", "1")
+    pipe, _, _ = _voice_pipeline(_turn_frames(), barge_in=False)
+    debug = (await pipe.push_to_talk())["debug"]
+    assert debug["transcript"] == "hola jarvis"
+    assert debug["reply"]
+
+
+@pytest.mark.asyncio
+async def test_voice_debug_text_never_reaches_events(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("JARVIS_VOICE_DEBUG", "1")
+    pipe, _, _ = _voice_pipeline(_turn_frames(), barge_in=False)
+    seen: list[str] = []
+    pipe.bus.subscribe(None, lambda event: seen.append(event.model_dump_json()))
+    await pipe.push_to_talk()
+    assert seen
+    assert not any("hola jarvis" in payload for payload in seen)
