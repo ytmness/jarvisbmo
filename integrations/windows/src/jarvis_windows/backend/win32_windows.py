@@ -9,6 +9,48 @@ from jarvis_windows_contracts.models import ExecutableDescriptor, WindowRef, utc
 from jarvis_windows.sanitize import sanitize_title, title_hash
 
 
+def _integrity_label(rid: int) -> str:
+    if rid >= 0x4000:
+        return "system"
+    if rid >= 0x3000:
+        return "high"
+    if rid >= 0x2000:
+        return "medium"
+    if rid >= 0x1000:
+        return "low"
+    return "low"
+
+
+def get_process_integrity_level(pid: int) -> str | None:
+    try:
+        import win32api
+        import win32con
+        import win32security
+
+        handle = win32api.OpenProcess(
+            win32con.PROCESS_QUERY_LIMITED_INFORMATION, False, pid
+        )
+        try:
+            token = win32security.OpenProcessToken(handle, win32con.TOKEN_QUERY)
+            try:
+                il = win32security.GetTokenInformation(
+                    token, win32security.TokenIntegrityLevel
+                )
+                sid = il[0] if isinstance(il, tuple) else il[2]
+                rid = sid.GetSubAuthority(sid.GetSubAuthorityCount() - 1)
+                return _integrity_label(int(rid))
+            finally:
+                win32api.CloseHandle(token)
+        finally:
+            win32api.CloseHandle(handle)
+    except Exception:
+        return None
+
+
+def get_self_integrity_level() -> str | None:
+    return get_process_integrity_level(os.getpid())
+
+
 class BackendError(Exception):
     def __init__(self, code: WindowsErrorCode, message: str) -> None:
         super().__init__(message)
@@ -60,6 +102,7 @@ class Win32WindowBackend:
                     visible=True,
                     minimized=minimized,
                     foreground=hwnd == foreground,
+                    integrity_level=get_process_integrity_level(int(pid)),
                     resolved_at=utc_now(),
                 )
             )
@@ -105,6 +148,7 @@ class Win32WindowBackend:
             visible=bool(win32gui.IsWindowVisible(window.hwnd)),
             minimized=False,
             foreground=win32gui.GetForegroundWindow() == window.hwnd,
+            integrity_level=get_process_integrity_level(pid),
             resolved_at=utc_now(),
         )
 
