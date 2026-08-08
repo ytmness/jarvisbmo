@@ -74,6 +74,7 @@ class AiOrchestrator:
         model_override: ModelSelection | None = None,
         context_pack: Any | None = None,
         graph_context_pack: Any | None = None,
+        web_context_pack: Any | None = None,
         project_id: str | None = None,
         code_graph: Any | None = None,
     ) -> dict[str, Any]:
@@ -129,7 +130,9 @@ class AiOrchestrator:
         self._ensure_workspace(profile.profile_id, workspace)
         queue = self.adapter.subscribe_execution(execution_id)
 
-        composed = self._compose_prompt(prompt, context_pack, graph_context_pack)
+        composed = self._compose_prompt(
+            prompt, context_pack, graph_context_pack, web_context_pack
+        )
         await self.adapter.send(
             {
                 "type": "agent.create",
@@ -317,6 +320,7 @@ class AiOrchestrator:
         prompt: str,
         context_pack: Any | None = None,
         graph_context_pack: Any | None = None,
+        web_context_pack: Any | None = None,
     ) -> str:
         parts = [prompt]
         if context_pack is not None:
@@ -341,6 +345,17 @@ class AiOrchestrator:
             )
             if gpack.nodes or gpack.relationships:
                 parts.append(GraphContextBuilder.format_untrusted_block(gpack))
+        if web_context_pack is not None:
+            from jarvis_browser_contracts.models import WebContextPack
+            from jarvis_core.browser.context import WebContextBuilder
+
+            wpack = (
+                web_context_pack
+                if isinstance(web_context_pack, WebContextPack)
+                else WebContextPack.model_validate(web_context_pack)
+            )
+            if wpack.snippets:
+                parts.append(WebContextBuilder.format_untrusted_block(wpack))
         return "\n\n".join(parts)
 
     async def cancel(self, execution_id: str) -> dict[str, Any]:

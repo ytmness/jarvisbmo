@@ -128,6 +128,28 @@ DEVELOPER_REVIEWER = AgentProfile(
     timeout_policy=TimeoutPolicy(),
 )
 
+WEB_RESEARCHER = AgentProfile(
+    profile_id="web-researcher",
+    display_name="Web Researcher",
+    purpose="Reason over brokered WebContextPack evidence only; no direct network",
+    workspace_relpath="data/runtime/workspaces/web-researcher",
+    model_policy=ModelSelection(
+        mode=ModelSelectionMode.AUTO,
+        model_id="composer-2.5",
+        optimize_for=OptimizeFor.BALANCED,
+    ),
+    tool_allowlist=["mcp"],
+    tool_denylist=list(_PHASE7_DENYLIST),
+    allow_subagents=False,
+    allow_network=False,
+    allow_shell=False,
+    allow_file_read=False,
+    allow_file_write=False,
+    max_tool_calls=5,
+    max_turns=8,
+    timeout_policy=TimeoutPolicy(),
+)
+
 
 def all_profiles() -> dict[str, AgentProfile]:
     return {
@@ -136,6 +158,7 @@ def all_profiles() -> dict[str, AgentProfile]:
         DEVELOPER_PLANNER.profile_id: DEVELOPER_PLANNER,
         DEVELOPER_IMPLEMENTER.profile_id: DEVELOPER_IMPLEMENTER,
         DEVELOPER_REVIEWER.profile_id: DEVELOPER_REVIEWER,
+        WEB_RESEARCHER.profile_id: WEB_RESEARCHER,
     }
 
 
