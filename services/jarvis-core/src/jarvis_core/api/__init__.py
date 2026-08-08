@@ -633,7 +633,20 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
         return ctx.developer
 
     def _deny_arbitrary_inputs(body: dict[str, Any]) -> None:
-        for banned in ("repo_path", "command", "shell", "cwd", "argv"):
+        for banned in (
+            "repo_path",
+            "command",
+            "shell",
+            "cwd",
+            "argv",
+            "executable_path",
+            "channel",
+            "user_data_dir",
+            "js",
+            "headers",
+            "proxy",
+            "storage_state",
+        ):
             if banned in body:
                 raise HTTPException(status_code=400, detail=f"{banned} is not allowed")
 
@@ -928,6 +941,215 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
             session = dev.get_session(dev_session_id)
             ctx.db.record_developer_session(_developer_session_row(session))
         return {"ok": True, **result}
+
+    # --- Browser Plane Phase 8 ---
+    def _require_browser() -> Any:
+        if ctx.browser is None:
+            raise HTTPException(status_code=503, detail="browser plane unavailable")
+        return ctx.browser
+
+    @app.get("/v1/browser/status")
+    async def browser_status(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        browser = _require_browser()
+        return await browser.status()
+
+    @app.get("/v1/browser/runtime")
+    async def browser_runtime(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        browser = _require_browser()
+        return await browser.runtime_status()
+
+    @app.get("/v1/browser/sessions")
+    async def browser_sessions_list(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        browser = _require_browser()
+        return {"sessions": browser.list_sessions()}
+
+    @app.post("/v1/browser/sessions")
+    async def browser_sessions_create(
+        body: dict[str, Any] | None = None, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        body = body or {}
+        _deny_arbitrary_inputs(body)
+        browser = _require_browser()
+        return await browser.create_session(jarvis_session_id=session_id)
+
+    @app.get("/v1/browser/sessions/{browser_session_id}")
+    async def browser_session_get(
+        browser_session_id: str, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        browser = _require_browser()
+        result = browser.get_session(browser_session_id)
+        if not result.get("ok"):
+            raise HTTPException(status_code=404, detail=result)
+        return result
+
+    @app.post("/v1/browser/sessions/{browser_session_id}/close")
+    async def browser_session_close(
+        browser_session_id: str, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        browser = _require_browser()
+        return await browser.close_session(browser_session_id)
+
+    @app.delete("/v1/browser/sessions/{browser_session_id}")
+    async def browser_session_delete(
+        browser_session_id: str, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        browser = _require_browser()
+        return await browser.close_session(browser_session_id)
+
+    @app.post("/v1/browser/sessions/{browser_session_id}/navigate")
+    async def browser_session_navigate(
+        browser_session_id: str,
+        body: dict[str, Any],
+        session_id: str = Depends(require_session),
+    ) -> dict[str, Any]:
+        _deny_arbitrary_inputs(body)
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="browser.open",
+            arguments={"url": body.get("url"), "session_id": browser_session_id},
+            expected_risk=RiskLevel.L1,
+        )
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/browser/sessions/{browser_session_id}/search")
+    async def browser_session_search(
+        browser_session_id: str,
+        body: dict[str, Any],
+        session_id: str = Depends(require_session),
+    ) -> dict[str, Any]:
+        _deny_arbitrary_inputs(body)
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="browser.search",
+            arguments={
+                "query": body.get("query"),
+                "session_id": browser_session_id,
+                "preferred_domains": body.get("preferred_domains") or [],
+                "freshness": bool(body.get("freshness") or False),
+                "max_results": body.get("max_results") or 8,
+            },
+            expected_risk=RiskLevel.L0,
+        )
+        return result.model_dump(mode="json")
+
+    @app.get("/v1/browser/sessions/{browser_session_id}/page")
+    async def browser_session_page(
+        browser_session_id: str,
+        page_id: str | None = None,
+        max_chars: int = 8000,
+        session_id: str = Depends(require_session),
+    ) -> dict[str, Any]:
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="browser.read",
+            arguments={
+                "session_id": browser_session_id,
+                "page_id": page_id,
+                "max_chars": max_chars,
+            },
+            expected_risk=RiskLevel.L0,
+        )
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/browser/sessions/{browser_session_id}/find")
+    async def browser_session_find(
+        browser_session_id: str,
+        body: dict[str, Any],
+        session_id: str = Depends(require_session),
+    ) -> dict[str, Any]:
+        _deny_arbitrary_inputs(body)
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="browser.find",
+            arguments={
+                "query": body.get("query"),
+                "session_id": browser_session_id,
+                "max_matches": body.get("max_matches") or 20,
+            },
+            expected_risk=RiskLevel.L0,
+        )
+        return result.model_dump(mode="json")
+
+    # Compatibility aliases for CLI/tools that omit nested session path
+    @app.post("/v1/browser/open")
+    async def browser_open(
+        body: dict[str, Any], session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        _deny_arbitrary_inputs(body)
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="browser.open",
+            arguments={"url": body.get("url"), "session_id": body.get("session_id")},
+            expected_risk=RiskLevel.L1,
+        )
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/browser/search")
+    async def browser_search(
+        body: dict[str, Any], session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        _deny_arbitrary_inputs(body)
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="browser.search",
+            arguments={
+                "query": body.get("query"),
+                "session_id": body.get("session_id"),
+                "preferred_domains": body.get("preferred_domains") or [],
+                "freshness": bool(body.get("freshness") or False),
+                "max_results": body.get("max_results") or 8,
+            },
+            expected_risk=RiskLevel.L0,
+        )
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/browser/read")
+    async def browser_read(
+        body: dict[str, Any], session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        _deny_arbitrary_inputs(body)
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="browser.read",
+            arguments={
+                "session_id": body.get("session_id"),
+                "page_id": body.get("page_id"),
+                "max_chars": body.get("max_chars") or 8000,
+            },
+            expected_risk=RiskLevel.L0,
+        )
+        return result.model_dump(mode="json")
+
+    @app.post("/v1/browser/find")
+    async def browser_find(
+        body: dict[str, Any], session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        _deny_arbitrary_inputs(body)
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="browser.find",
+            arguments={
+                "query": body.get("query"),
+                "session_id": body.get("session_id"),
+                "max_matches": body.get("max_matches") or 20,
+            },
+            expected_risk=RiskLevel.L0,
+        )
+        return result.model_dump(mode="json")
+
+    @app.get("/v1/browser/sessions/{browser_session_id}/tabs")
+    async def browser_tabs(
+        browser_session_id: str, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        browser = _require_browser()
+        return await browser.tabs(browser_session_id)
+
+    @app.get("/v1/browser/sessions/{browser_session_id}/links")
+    async def browser_links(
+        browser_session_id: str, session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        browser = _require_browser()
+        return await browser.links(browser_session_id)
 
     return app
 

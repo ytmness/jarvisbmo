@@ -132,6 +132,14 @@ AUDIT_EVENT_ALLOWLIST = frozenset(
         "developer.candidate.blocked",
         "developer.session.cancelled",
         "developer.session.closed",
+        "browser.session.created",
+        "browser.navigation.started",
+        "browser.navigation.completed",
+        "browser.navigation.denied",
+        "browser.search.completed",
+        "browser.context.created",
+        "browser.download.quarantined",
+        "browser.session.closed",
     }
 )
 
@@ -185,6 +193,14 @@ DROP_KEYS = frozenset(
         "diff",
         "expected_source_hash",
         "operations",
+        "html",
+        "dom",
+        "headers",
+        "set_cookie",
+        "storage_state",
+        "download_bytes",
+        "search_results",
+        "blocks",
     }
 )
 

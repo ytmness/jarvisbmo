@@ -469,6 +469,128 @@ class Database:
         ).fetchall()
         return [dict(r) for r in rows]
 
+    def record_browser_session(self, session_dict: dict[str, Any]) -> None:
+        """Upsert browser session metadata (no HTML/cookies/storage_state)."""
+        self._conn.execute(
+            """
+            INSERT INTO browser_sessions(
+              session_id, jarvis_session_id, mode, status, page_count, navigation_count,
+              bytes_downloaded, created_at, expires_at, closed_at, error_code
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(session_id) DO UPDATE SET
+              jarvis_session_id=excluded.jarvis_session_id,
+              mode=excluded.mode,
+              status=excluded.status,
+              page_count=excluded.page_count,
+              navigation_count=excluded.navigation_count,
+              bytes_downloaded=excluded.bytes_downloaded,
+              expires_at=excluded.expires_at,
+              closed_at=excluded.closed_at,
+              error_code=excluded.error_code
+            """,
+            (
+                session_dict["session_id"],
+                session_dict.get("jarvis_session_id"),
+                session_dict.get("mode") or "ephemeral",
+                session_dict.get("status") or "active",
+                int(session_dict.get("page_count") or 0),
+                int(session_dict.get("navigation_count") or 0),
+                int(session_dict.get("bytes_downloaded") or 0),
+                session_dict.get("created_at") or utc_now_iso(),
+                session_dict.get("expires_at"),
+                session_dict.get("closed_at"),
+                session_dict.get("error_code"),
+            ),
+        )
+        self._conn.commit()
+
+    def record_browser_navigation(self, nav_dict: dict[str, Any]) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO browser_navigations(
+              session_id, url_hash, origin, domain, status_code, redirect_count,
+              duration_ms, denied, error_code, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                nav_dict["session_id"],
+                nav_dict.get("url_hash"),
+                nav_dict.get("origin"),
+                nav_dict.get("domain"),
+                nav_dict.get("status_code"),
+                int(nav_dict.get("redirect_count") or 0),
+                int(nav_dict.get("duration_ms") or 0),
+                1 if nav_dict.get("denied") else 0,
+                nav_dict.get("error_code"),
+                nav_dict.get("created_at") or utc_now_iso(),
+            ),
+        )
+        self._conn.commit()
+
+    def record_browser_context_pack(self, pack_dict: dict[str, Any]) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO browser_context_packs(
+              context_pack_id, session_id, request_id, snippet_count, total_chars,
+              truncation, redaction_count, created_at, expires_at, retrieved_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(context_pack_id) DO UPDATE SET
+              session_id=excluded.session_id,
+              request_id=excluded.request_id,
+              snippet_count=excluded.snippet_count,
+              total_chars=excluded.total_chars,
+              truncation=excluded.truncation,
+              redaction_count=excluded.redaction_count,
+              expires_at=excluded.expires_at,
+              retrieved_at=excluded.retrieved_at
+            """,
+            (
+                pack_dict["context_pack_id"],
+                pack_dict.get("session_id"),
+                pack_dict.get("request_id"),
+                int(pack_dict.get("snippet_count") or 0),
+                int(pack_dict.get("total_chars") or 0),
+                1 if pack_dict.get("truncation") else 0,
+                int(pack_dict.get("redaction_count") or 0),
+                pack_dict.get("created_at") or utc_now_iso(),
+                pack_dict.get("expires_at"),
+                pack_dict.get("retrieved_at"),
+            ),
+        )
+        self._conn.commit()
+
+    def record_browser_download(self, download_dict: dict[str, Any]) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO browser_downloads(
+              download_id, session_id, url_hash, filename, mime_type, size_bytes,
+              sha256, blocked, block_reason, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(download_id) DO UPDATE SET
+              session_id=excluded.session_id,
+              url_hash=excluded.url_hash,
+              filename=excluded.filename,
+              mime_type=excluded.mime_type,
+              size_bytes=excluded.size_bytes,
+              sha256=excluded.sha256,
+              blocked=excluded.blocked,
+              block_reason=excluded.block_reason
+            """,
+            (
+                download_dict["download_id"],
+                download_dict["session_id"],
+                download_dict.get("url_hash"),
+                download_dict.get("filename"),
+                download_dict.get("mime_type"),
+                int(download_dict.get("size_bytes") or 0),
+                download_dict.get("sha256"),
+                1 if download_dict.get("blocked") else 0,
+                download_dict.get("block_reason"),
+                download_dict.get("created_at") or utc_now_iso(),
+            ),
+        )
+        self._conn.commit()
+
 
 class AuditSink:
     def __init__(self, db: Database, redact) -> None:

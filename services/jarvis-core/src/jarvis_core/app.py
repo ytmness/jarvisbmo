@@ -96,6 +96,7 @@ class AppContext:
     action_registry: Any | None = None
     code_graph: Any | None = None
     developer: Any | None = None
+    browser: Any | None = None
 
     @classmethod
     def create(cls, root: Path | None = None, config: JarvisRuntimeConfig | None = None) -> AppContext:
@@ -130,6 +131,7 @@ class AppContext:
         developer_service, developer_registry = cls._build_developer(
             root, bus, db, code_graph=code_graph_service
         )
+        browser_service, browser_registry = cls._build_browser(root, bus, db)
 
         from jarvis_core.windows_control.tools import merge_registries
 
@@ -139,6 +141,7 @@ class AppContext:
             memory_registry,
             graph_registry,
             developer_registry,
+            browser_registry,
         )
 
         ctx = cls(
@@ -157,6 +160,7 @@ class AppContext:
             action_registry=action_registry,
             code_graph=code_graph_service,
             developer=developer_service,
+            browser=browser_service,
         )
         ctx.ai = ctx._build_ai()
         return ctx
@@ -264,6 +268,160 @@ class AppContext:
         holder["orchestrator"] = orchestrator
         tools = build_developer_registry(orchestrator)
         return orchestrator, tools
+
+    @staticmethod
+    def _build_browser(
+        root: Path,
+        bus: InMemoryEventBus,
+        db: Database,
+    ) -> tuple[Any, Any]:
+        from jarvis_browser import FakeBrowserBackend, PlaywrightBrowserBackend
+        from jarvis_browser.runtime import PlaywrightRuntime
+        from jarvis_contracts.models import EventEnvelope as Evt
+        from jarvis_core.browser.policy import NavigationBudgets, NavigationPolicy
+        from jarvis_core.browser.service import BrowserService
+        from jarvis_core.browser.tools import build_browser_registry
+
+        budgets = NavigationBudgets.load(root / "config" / "browser" / "navigation.yaml")
+        policy = NavigationPolicy(budgets)
+
+        mode = os.environ.get("JARVIS_BROWSER_MODE", "").lower()
+        if not mode:
+            mode = "fake" if os.environ.get("PYTEST_CURRENT_TEST") else "playwright"
+
+        backend: Any
+        if mode == "playwright":
+            runtime = PlaywrightRuntime(root)
+            if runtime.is_installed():
+                backend = PlaywrightBrowserBackend(
+                    repo_root=root,
+                    runtime=runtime,
+                    validate_url_fn=lambda u: policy.evaluate(u).allowed,
+                )
+            else:
+                backend = FakeBrowserBackend(navigation_policy=lambda u: _raise_if_denied(policy, u))
+                mode = "fake"
+        else:
+            backend = FakeBrowserBackend(navigation_policy=lambda u: _raise_if_denied(policy, u))
+
+        holder: dict[str, Any] = {}
+
+        async def emit(event_type: str, payload: dict[str, Any]) -> None:
+            await bus.publish(
+                Evt(
+                    event_type=event_type,
+                    session_id=payload.get("jarvis_session_id") or payload.get("session_id"),
+                    source="core",
+                    payload=payload,
+                )
+            )
+            svc: BrowserService | None = holder.get("service")
+            sid = payload.get("session_id")
+            if event_type == "browser.session.created" and sid:
+                db.record_browser_session(
+                    {
+                        "session_id": sid,
+                        "jarvis_session_id": payload.get("jarvis_session_id"),
+                        "mode": payload.get("mode") or "ephemeral",
+                        "status": payload.get("status") or "active",
+                        "page_count": 0,
+                        "navigation_count": 0,
+                        "bytes_downloaded": 0,
+                        "created_at": payload.get("created_at"),
+                        "expires_at": payload.get("expires_at"),
+                    }
+                )
+            elif event_type in {"browser.navigation.completed", "browser.navigation.denied"} and sid:
+                db.record_browser_navigation(
+                    {
+                        "session_id": sid,
+                        "url_hash": payload.get("url_hash"),
+                        "origin": payload.get("origin"),
+                        "domain": payload.get("domain") or payload.get("host"),
+                        "status_code": payload.get("status_code"),
+                        "redirect_count": payload.get("redirect_count") or 0,
+                        "duration_ms": payload.get("duration_ms") or 0,
+                        "denied": event_type.endswith("denied") or bool(payload.get("denied")),
+                        "error_code": payload.get("error_code"),
+                    }
+                )
+                if svc is not None:
+                    try:
+                        session = svc.sessions.get(sid)
+                        db.record_browser_session(
+                            {
+                                "session_id": sid,
+                                "jarvis_session_id": session.jarvis_session_id,
+                                "mode": session.mode.value,
+                                "status": session.status.value,
+                                "page_count": session.page_count,
+                                "navigation_count": session.navigation_count,
+                                "bytes_downloaded": session.bytes_downloaded,
+                                "created_at": session.created_at.isoformat(),
+                                "expires_at": session.expires_at.isoformat(),
+                            }
+                        )
+                    except Exception:
+                        pass
+            elif event_type == "browser.context.created":
+                cpid = payload.get("context_pack_id")
+                if cpid:
+                    db.record_browser_context_pack(
+                        {
+                            "context_pack_id": cpid,
+                            "session_id": sid,
+                            "request_id": payload.get("request_id"),
+                            "snippet_count": payload.get("snippet_count") or 0,
+                            "total_chars": payload.get("total_chars") or 0,
+                            "truncation": payload.get("truncation"),
+                            "redaction_count": payload.get("redaction_count") or 0,
+                            "created_at": payload.get("created_at"),
+                            "expires_at": payload.get("expires_at"),
+                            "retrieved_at": payload.get("retrieved_at"),
+                        }
+                    )
+            elif event_type == "browser.download.quarantined":
+                did = payload.get("download_id")
+                if did and sid:
+                    db.record_browser_download(
+                        {
+                            "download_id": did,
+                            "session_id": sid,
+                            "url_hash": payload.get("url_hash"),
+                            "filename": payload.get("filename"),
+                            "mime_type": payload.get("mime_type"),
+                            "size_bytes": payload.get("size_bytes") or 0,
+                            "sha256": payload.get("sha256"),
+                            "blocked": payload.get("blocked"),
+                            "block_reason": payload.get("block_reason"),
+                        }
+                    )
+            elif event_type == "browser.session.closed" and sid:
+                db.record_browser_session(
+                    {
+                        "session_id": sid,
+                        "jarvis_session_id": payload.get("jarvis_session_id"),
+                        "mode": "ephemeral",
+                        "status": payload.get("status") or "closed",
+                        "page_count": 0,
+                        "navigation_count": 0,
+                        "bytes_downloaded": 0,
+                        "closed_at": utc_now_iso_safe(),
+                    }
+                )
+
+        service = BrowserService(
+            backend=backend,
+            policy=policy,
+            budgets=budgets,
+            bus=bus,
+            repo_root=root,
+            emit=emit,
+        )
+        holder["service"] = service
+        tools = build_browser_registry(service)
+        return service, tools
+
 
     @staticmethod
     def _build_memory(root: Path, bus: InMemoryEventBus) -> tuple[Any, Any, Any]:
@@ -503,3 +661,16 @@ class AppContext:
                     "expected_risk": expected_risk.value,
                 }
         return result
+
+def _raise_if_denied(policy: Any, url: str) -> None:
+    from jarvis_browser_contracts.errors import BrowserError
+
+    decision = policy.evaluate(url)
+    if not decision.allowed:
+        raise BrowserError(decision.code, decision.message)
+
+
+def utc_now_iso_safe() -> str:
+    from datetime import datetime, timezone
+
+    return datetime.now(timezone.utc).isoformat()

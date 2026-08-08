@@ -232,6 +232,29 @@ def main(argv: list[str] | None = None) -> None:
     p_dcl.add_argument("session_id")
     p_dcl.add_argument("--force", action="store_true")
 
+    sub.add_parser("browser-status")
+    sub.add_parser("browser-runtime-status")
+    p_bo = sub.add_parser("browser-open")
+    p_bo.add_argument("url")
+    p_bo.add_argument("--session-id", default=None)
+    p_bs = sub.add_parser("browser-search")
+    p_bs.add_argument("query")
+    p_bs.add_argument("--session-id", default=None)
+    p_bs.add_argument("--freshness", action="store_true")
+    p_bs.add_argument("--max-results", type=int, default=8)
+    p_br = sub.add_parser("browser-read")
+    p_br.add_argument("session_id")
+    p_br.add_argument("--page-id", default=None)
+    p_br.add_argument("--max-chars", type=int, default=8000)
+    p_bf = sub.add_parser("browser-find")
+    p_bf.add_argument("session_id")
+    p_bf.add_argument("query")
+    p_bf.add_argument("--max-matches", type=int, default=20)
+    p_bl = sub.add_parser("browser-links")
+    p_bl.add_argument("session_id")
+    p_bc = sub.add_parser("browser-close")
+    p_bc.add_argument("session_id")
+
     args = parser.parse_args(argv)
     client = DiagClient(args.base)
 
@@ -533,6 +556,60 @@ def main(argv: list[str] | None = None) -> None:
                         f"/v1/developer/sessions/{args.session_id}/cleanup",
                         {"force": bool(args.force)},
                     ),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "browser-status":
+            print(json.dumps(client._get("/v1/browser/status"), indent=2))
+        elif args.cmd == "browser-runtime-status":
+            print(json.dumps(client._get("/v1/browser/runtime"), indent=2))
+        elif args.cmd == "browser-open":
+            body: dict[str, Any] = {"url": args.url}
+            if args.session_id:
+                body["session_id"] = args.session_id
+            print(json.dumps(client._post("/v1/browser/open", body), indent=2))
+        elif args.cmd == "browser-search":
+            body = {
+                "query": args.query,
+                "freshness": bool(args.freshness),
+                "max_results": int(args.max_results),
+            }
+            if args.session_id:
+                body["session_id"] = args.session_id
+            print(json.dumps(client._post("/v1/browser/search", body), indent=2))
+        elif args.cmd == "browser-read":
+            body = {
+                "session_id": args.session_id,
+                "max_chars": int(args.max_chars),
+            }
+            if args.page_id:
+                body["page_id"] = args.page_id
+            print(json.dumps(client._post("/v1/browser/read", body), indent=2))
+        elif args.cmd == "browser-find":
+            print(
+                json.dumps(
+                    client._post(
+                        "/v1/browser/find",
+                        {
+                            "session_id": args.session_id,
+                            "query": args.query,
+                            "max_matches": int(args.max_matches),
+                        },
+                    ),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "browser-links":
+            print(
+                json.dumps(
+                    client._get(f"/v1/browser/sessions/{args.session_id}/links"),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "browser-close":
+            print(
+                json.dumps(
+                    client._post(f"/v1/browser/sessions/{args.session_id}/close", {}),
                     indent=2,
                 )
             )
