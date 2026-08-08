@@ -1,22 +1,22 @@
-# TOOL_CATALOG.md — Catálogo de herramientas MVP
+# TOOL_CATALOG.md â€” CatÃ¡logo de herramientas MVP
 
-**Estado:** Normativo (Fase 0)  
-**Propietario:** ArchStack LLC  
-**Última revisión:** 2026-08-06  
-**Conteo MVP:** 15 herramientas + 2 controles de sesión
+**Estado:** Normativo (Fase 0)
+**Propietario:** ArchStack LLC
+**Ãšltima revisiÃ³n:** 2026-08-06
+**Conteo MVP:** 15 herramientas + 2 controles de sesiÃ³n
 
 ---
 
-## 1. Propósito
+## 1. PropÃ³sito
 
-Inventario cerrado y tipado de lo que el broker puede ejecutar en el MVP. Si no está aquí, **no existe** para el modelo. Añadir una herramienta requiere actualizar este documento, PERMISSIONS y ACCEPTANCE_CRITERIA antes del código.
+Inventario cerrado y tipado de lo que el broker puede ejecutar en el MVP. Si no estÃ¡ aquÃ­, **no existe** para el modelo. AÃ±adir una herramienta requiere actualizar este documento, PERMISSIONS y ACCEPTANCE_CRITERIA antes del cÃ³digo.
 
 ---
 
 ## 2. Alcance
 
 - 15 tools del broker.
-- Controles de sesión (no cuentan en el cupo 12–15).
+- Controles de sesiÃ³n (no cuentan en el cupo 12â€“15).
 - Schemas de entrada, recibos, errores, undo y ejemplos JSON.
 - Perfiles de `cursor.ask`.
 
@@ -24,7 +24,7 @@ Inventario cerrado y tipado de lo que el broker puede ejecutar en el MVP. Si no 
 
 ## 3. Fuera de alcance
 
-- Herramientas Fase 2+ (Playwright, VS Code extension API, subagentes write, graphify.update automático, etc.).
+- Herramientas Fase 2+ (Playwright, VS Code extension API, subagentes write, graphify.update automÃ¡tico, etc.).
 - `powershell.raw`, `input.click`, `vision.*`, `git.push`, `files.delete`.
 
 ---
@@ -33,13 +33,13 @@ Inventario cerrado y tipado de lo que el broker puede ejecutar en el MVP. Si no 
 
 - Nombres: `dominio.accion` en `snake` / puntos.
 - `additionalProperties: false` en todos los schemas de args.
-- El broker **revalida** `risk` según este catálogo; el valor del modelo se ignora si diverge.
+- El broker **revalida** `risk` segÃºn este catÃ¡logo; el valor del modelo se ignora si diverge.
 - Ids: `win_*`, `act_*`, `ses_*` con charset `[A-Za-z0-9_-]+`.
 - Errores comunes: `VALIDATION_ERROR`, `POLICY_DENIED`, `CONTEXT_STALE`, `NOT_FOUND`, `TIMEOUT`, `DEPENDENCY_DOWN`, `CANCELLED`, `SECURITY_VIOLATION`.
 
-### Controles de sesión (fuera del cupo)
+### Controles de sesiÃ³n (fuera del cupo)
 
-| Nombre | Descripción |
+| Nombre | DescripciÃ³n |
 |---|---|
 | `system.get_status` | Salud de audio, broker, sqlite, cursor adapter, obsidian path |
 | `audio.stop` | Corta TTS, cancela pending, cancela cursor runs |
@@ -48,73 +48,92 @@ Inventario cerrado y tipado de lo que el broker puede ejecutar en el MVP. Si no 
 
 ## 5. Resumen de las 15 + extensiones Fase 4
 
-Las **15 tools de producto** originales permanecen estables. Fase 4 **extiende** el catálogo con capabilities Windows/UIA/volumen de lectura; no renombra ni crea aliases `windows.*`.
+Las **15 tools de producto** originales permanecen estables. Fase 4 **extiende** el catÃ¡logo con capabilities Windows/UIA/volumen de lectura; no renombra ni crea aliases `windows.*`.
 
 | # | Tool | Risk | Auth | Notas |
 |---|---|---|---|---|
-| 1 | `window.list` | L0 | Auto | Canónica F0 |
-| 2 | `window.focus` | L1 | Auto | Canónica F0 |
-| 3 | `app.open` | L1 | Auto | Canónica F0 |
-| 4 | `app.close_safe` | L2 | Verbal | Canónica F0 |
-| 5 | `file.search` | L0 | Auto | Canónica F0 |
-| 6 | `file.open` | L1 | Auto | Canónica F0 |
-| 7 | `audio.volume.set` | L1 | Auto | Canónica F0 |
-| 8 | `task.run_registered` | L1/L2 | Según task | Canónica F0 |
-| 9 | `cursor.ask` | L0 | Auto | Canónica F0 |
-| 10 | `cursor.run.cancel` | L1 | Auto | Canónica F0 |
-| 11 | `obsidian.search` | L0 | Auto | Canónica F0 |
-| 12 | `obsidian.note.propose` | L0 | Auto | Canónica F0 |
-| 13 | `obsidian.note.upsert` | L2 | Verbal | Canónica F0 |
-| 14 | `graphify.query` | L0 | Auto | Canónica F0 |
-| 15 | `action.undo` | L2 | Verbal | Canónica F0 |
+| 1 | `window.list` | L0 | Auto | CanÃ³nica F0 |
+| 2 | `window.focus` | L1 | Auto | CanÃ³nica F0 |
+| 3 | `app.open` | L1 | Auto | CanÃ³nica F0 |
+| 4 | `app.close_safe` | L2 | Verbal | CanÃ³nica F0 |
+| 5 | `file.search` | L0 | Auto | CanÃ³nica F0 |
+| 6 | `file.open` | L1 | Auto | CanÃ³nica F0 |
+| 7 | `audio.volume.set` | L1 | Auto | CanÃ³nica F0 |
+| 8 | `task.run_registered` | L1/L2 | SegÃºn task | CanÃ³nica F0 |
+| 9 | `cursor.ask` | L0 | Auto | CanÃ³nica F0 |
+| 10 | `cursor.run.cancel` | L1 | Auto | CanÃ³nica F0 |
+| 11 | `obsidian.search` | L0 | Auto | CanÃ³nica F0 |
+| 12 | `obsidian.note.propose` | L0 | Auto | CanÃ³nica F0 |
+| 13 | `obsidian.note.upsert` | L2 | Verbal | CanÃ³nica F0 |
+| 14 | `graphify.query` | L0 | Auto | CanÃ³nica F0 |
+| 15 | `action.undo` | L2 | Verbal | CanÃ³nica F0 |
 
 ### 5.0 Extensiones Windows / UI Automation (Fase 4)
 
-> **ADR-0021:** ids canónicos F0 se conservan. Los nombres `windows.*` del brief de Fase 4 son conceptuales. Las mutaciones UIA tienen riesgo gobernado por manifest (`default L2`, piso `L1`, sin L0).
+> **ADR-0021:** ids canÃ³nicos F0 se conservan. Los nombres `windows.*` del brief de Fase 4 son conceptuales. Las mutaciones UIA tienen riesgo gobernado por manifest (`default L2`, piso `L1`, sin L0).
 
 | Tool | Risk | Auth | Notas |
 |---|---|---|---|
 | `window.active` | L0 | Auto | Ventana foreground |
 | `audio.volume.get` | L0 | Auto | Lectura master volume |
-| `ui.inspect` | L0 | Auto | Árbol UIA acotado y sanitizado |
-| `ui.find` | L0 | Auto | Resolución de selector estructurado |
-| `ui.invoke` | manifest (default L2, floor L1) | Según EffectiveRisk | Solo si manifest autoriza |
-| `ui.set_value` | manifest (default L2, floor L1) | Según EffectiveRisk | Nunca password/credential |
-| `ui.select` | manifest (default L2, floor L1) | Según EffectiveRisk | |
-| `ui.toggle` | manifest (default L2, floor L1) | Según EffectiveRisk | |
+| `ui.inspect` | L0 | Auto | Ãrbol UIA acotado y sanitizado |
+| `ui.find` | L0 | Auto | ResoluciÃ³n de selector estructurado |
+| `ui.invoke` | manifest (default L2, floor L1) | SegÃºn EffectiveRisk | Solo si manifest autoriza |
+| `ui.set_value` | manifest (default L2, floor L1) | SegÃºn EffectiveRisk | Nunca password/credential |
+| `ui.select` | manifest (default L2, floor L1) | SegÃºn EffectiveRisk | |
+| `ui.toggle` | manifest (default L2, floor L1) | SegÃºn EffectiveRisk | |
 
-Sin `ApplicationAutomationManifest` aplicable → `DENY`. Cursor nunca propone ni modifica `risk_level`.
+Sin `ApplicationAutomationManifest` aplicable â†’ `DENY`. Cursor nunca propone ni modifica `risk_level`.
 
 ### 5.0b Extensiones Memory / Obsidian (Fase 5)
 
-> **ADR-0027:** el dominio interno es `Memory*`; los Tool IDs canónicos permanecen `obsidian.*` + `action.undo`. Los nombres `memory.*` del brief son conceptuales (HTTP/CLI/eventos pueden usarlos). Sin aliases tool.
+> **ADR-0027:** el dominio interno es `Memory*`; los Tool IDs canÃ³nicos permanecen `obsidian.*` + `action.undo`. Los nombres `memory.*` del brief son conceptuales (HTTP/CLI/eventos pueden usarlos). Sin aliases tool.
 
 | Tool | Risk | Auth | Notas |
 |---|---|---|---|
 | `obsidian.note.read` | L0 | Auto | Lectura local en scopes; **no** libera a Cursor |
-| `obsidian.note.open` | L1 | Auto | Abre nota vía URI builder tipado (UX) |
+| `obsidian.note.open` | L1 | Auto | Abre nota vÃ­a URI builder tipado (UX) |
 
-Semántica reforzada:
+SemÃ¡ntica reforzada:
 
-- `obsidian.search` → búsqueda local; snippets pueden alimentar un `ContextPack` bajo Policy.
-- `obsidian.note.propose` → crea `MemoryProposal` (no escribe).
-- `obsidian.note.upsert` → solo ejecuta un proposal confirmado; operaciones `create_note` \| `append_managed_section`.
-- `action.undo` → undo transversal; despacha a `MemoryUndoHandler` cuando el `action_id` es un MemoryCommit.
+- `obsidian.search` â†’ bÃºsqueda local; snippets pueden alimentar un `ContextPack` bajo Policy.
+- `obsidian.note.propose` â†’ crea `MemoryProposal` (no escribe).
+- `obsidian.note.upsert` â†’ solo ejecuta un proposal confirmado; operaciones `create_note` \| `append_managed_section`.
+- `action.undo` â†’ undo transversal; despacha a `MemoryUndoHandler` cuando el `action_id` es un MemoryCommit.
 
-### 5.1 Tools diagnósticas de Fase 1 (fuera del cupo de 15)
+### 5.0c Extensiones Developer Mode (Fase 7)
 
-> **ADR-0002:** namespace `diagnostics.*` para desarrollo y pruebas. No cuentan en el cupo de producto. Deshabilitables por configuración en fases posteriores. Implementadas en Fase 1 junto con controles de sesión.
+> **ADR-0047 / ADR-0048:** Cursor **autora** cambios; Jarvis **aplica** mediante `PatchApplier`. No hay Tool IDs para git libre, shell libre, worktree ni merge. Sin aliases `dev.*` / `code.*` / `git.*` / `repo.*` como tools.
+
+| Tool | Risk | Auth | Notas |
+|---|---|---|---|
+| `developer.plan.request` | L0 | Auto | Solo lectura: produce `ChangePlan`; no crea worktree ni escritura |
+| `developer.session.approve` | L2 | Verbal | Concede `DevelopmentScopeGrant` ligado a `session_id` + `change_plan_id` + `plan_hash` + `command_ids` |
+
+**Custom tools de frontera (NO Tool IDs del broker):**
+
+| Custom tool | Rol | Nota |
+|---|---|---|
+| `jarvis.source.request` | Planner / Implementer / Reviewer | Round-trip al core; release acotado vÃ­a `SourceSnippetService` |
+| `jarvis.propose_patch` | Solo Implementer | Entrega `PatchProposal`; **no** escribe filesystem |
+| `jarvis.propose_tool` | Existente (F3) | Frontera ToolProposal â†’ broker |
+
+Operaciones internas (no model-facing): creaciÃ³n de worktree, git diff, graph delta, SafeCommandRunner, orquestaciÃ³n de reviewer, cleanup.
+
+### 5.1 Tools diagnÃ³sticas de Fase 1 (fuera del cupo de 15)
+
+> **ADR-0002:** namespace `diagnostics.*` para desarrollo y pruebas. No cuentan en el cupo de producto. Deshabilitables por configuraciÃ³n en fases posteriores. Implementadas en Fase 1 junto con controles de sesiÃ³n.
 
 | Tool | Risk | Notas |
 |---|---|---|
-| `system.get_status` | L0 | Control de sesión / health |
-| `audio.stop` | L1 | Control de sesión |
+| `system.get_status` | L0 | Control de sesiÃ³n / health |
+| `audio.stop` | L1 | Control de sesiÃ³n |
 | `diagnostics.echo` | L0 | Dev-only |
 | `diagnostics.wait` | L0 | Dev-only / timeouts |
 | `diagnostics.fail` | L0 | Dev-only |
 | `diagnostics.require_confirmation` | L2 | Dev-only / flujo L2 |
 
-Las 15 tools de producto **no** están implementadas en Fase 1 (salvo los controles de sesión listados).
+Las 15 tools de producto **no** estÃ¡n implementadas en Fase 1 (salvo los controles de sesiÃ³n listados).
 
 ---
 
@@ -122,8 +141,8 @@ Las 15 tools de producto **no** están implementadas en Fase 1 (salvo los contro
 
 ### 6.1 `window.list`
 
-**Descripción:** Enumera ventanas de nivel superior visibles en la sesión actual.  
-**Risk:** L0  
+**DescripciÃ³n:** Enumera ventanas de nivel superior visibles en la sesiÃ³n actual.
+**Risk:** L0
 **Undo:** no
 
 **Input schema:**
@@ -146,7 +165,7 @@ Las 15 tools de producto **no** están implementadas en Fase 1 (salvo los contro
   "windows": [
     {
       "window_id": "win_01A",
-      "title": "Somnus — Visual Studio Code",
+      "title": "Somnus â€” Visual Studio Code",
       "process_name": "Code.exe",
       "pid": 4521
     }
@@ -158,9 +177,9 @@ Las 15 tools de producto **no** están implementadas en Fase 1 (salvo los contro
 
 ### 6.2 `window.focus`
 
-**Descripción:** Enfoca una ventana por ID efímero obtenido vía `window.list`.  
-**Risk:** L1  
-**Undo:** restaurar `previous_window_id` si se capturó
+**DescripciÃ³n:** Enfoca una ventana por ID efÃ­mero obtenido vÃ­a `window.list`.
+**Risk:** L1
+**Undo:** restaurar `previous_window_id` si se capturÃ³
 
 **Input:**
 
@@ -186,7 +205,7 @@ Las 15 tools de producto **no** están implementadas en Fase 1 (salvo los contro
 ```json
 {
   "window_id": "win_01A",
-  "expected_title": "Somnus — Visual Studio Code"
+  "expected_title": "Somnus â€” Visual Studio Code"
 }
 ```
 
@@ -194,9 +213,9 @@ Las 15 tools de producto **no** están implementadas en Fase 1 (salvo los contro
 
 ### 6.3 `app.open`
 
-**Descripción:** Inicia una aplicación registrada.  
-**Risk:** L1  
-**Undo:** no automático (cerrar requiere `app.close_safe`)
+**DescripciÃ³n:** Inicia una aplicaciÃ³n registrada.
+**Risk:** L1
+**Undo:** no automÃ¡tico (cerrar requiere `app.close_safe`)
 
 **Input:**
 
@@ -239,9 +258,9 @@ El enum inicial es ilustrativo; el registro real vive en config local, pero **nu
 
 ### 6.4 `app.close_safe`
 
-**Descripción:** Intenta cerrar una app/ventana de forma segura. No fuerza kill `-Force` en MVP.  
-**Risk:** L2  
-**Auth:** challenge verbal  
+**DescripciÃ³n:** Intenta cerrar una app/ventana de forma segura. No fuerza kill `-Force` en MVP.
+**Risk:** L2
+**Auth:** challenge verbal
 **Undo:** no recupera documentos no guardados (impact debe decirlo)
 
 **Input:**
@@ -277,7 +296,7 @@ El enum inicial es ilustrativo; el registro real vive en config local, pero **nu
 
 ### 6.5 `file.search`
 
-**Descripción:** Busca archivos bajo roots allowlisted.  
+**DescripciÃ³n:** Busca archivos bajo roots allowlisted.
 **Risk:** L0
 
 **Input:**
@@ -302,7 +321,7 @@ El enum inicial es ilustrativo; el registro real vive en config local, pero **nu
 
 ### 6.6 `file.open`
 
-**Descripción:** Abre un archivo con el handler del sistema o app registrada, solo si la ruta canónica está bajo root allowlisted.  
+**DescripciÃ³n:** Abre un archivo con el handler del sistema o app registrada, solo si la ruta canÃ³nica estÃ¡ bajo root allowlisted.
 **Risk:** L1
 
 **Input:**
@@ -328,8 +347,8 @@ El enum inicial es ilustrativo; el registro real vive en config local, pero **nu
 
 ### 6.7 `audio.volume.set`
 
-**Descripción:** Ajusta el volumen de salida por defecto.  
-**Risk:** L1  
+**DescripciÃ³n:** Ajusta el volumen de salida por defecto.
+**Risk:** L1
 **Undo:** restaurar `previous_level`
 
 **Input:**
@@ -350,26 +369,26 @@ El enum inicial es ilustrativo; el registro real vive en config local, pero **nu
 }
 ```
 
-**Política extra:** saltos absolutos que suban más de +30 puntos en una sola acción pueden requerir L2 en config futura; MVP: cap hard 100, soft warning en UI si > 85.
+**PolÃ­tica extra:** saltos absolutos que suban mÃ¡s de +30 puntos en una sola acciÃ³n pueden requerir L2 en config futura; MVP: cap hard 100, soft warning en UI si > 85.
 
 ---
 
 ### 6.7a `window.active` (Fase 4)
 
-**Descripción:** Devuelve la ventana foreground actual como `WindowRef` sanitizado.  
-**Risk:** L0  
+**DescripciÃ³n:** Devuelve la ventana foreground actual como `WindowRef` sanitizado.
+**Risk:** L0
 **Undo:** no
 
 **Input:** `{}` (sin propiedades).
 
-**Resultado:** un `WindowRef` o `null` si no hay ventana usable. Incluye `window_id`, `pid`, `process_name`, `executable_id` si se resuelve, flags de visibilidad/foreground; **no** HWND crudo hacia Cursor ni título completo sensible.
+**Resultado:** un `WindowRef` o `null` si no hay ventana usable. Incluye `window_id`, `pid`, `process_name`, `executable_id` si se resuelve, flags de visibilidad/foreground; **no** HWND crudo hacia Cursor ni tÃ­tulo completo sensible.
 
 ---
 
 ### 6.7b `audio.volume.get` (Fase 4)
 
-**Descripción:** Lee el volumen master y estado mute del endpoint de salida por defecto.  
-**Risk:** L0  
+**DescripciÃ³n:** Lee el volumen master y estado mute del endpoint de salida por defecto.
+**Risk:** L0
 **Undo:** no
 
 **Input:** `{}`.
@@ -380,8 +399,8 @@ El enum inicial es ilustrativo; el registro real vive en config local, pero **nu
 
 ### 6.7c `ui.inspect` (Fase 4)
 
-**Descripción:** Inspecciona un subárbol UIA acotado de una ventana.  
-**Risk:** L0  
+**DescripciÃ³n:** Inspecciona un subÃ¡rbol UIA acotado de una ventana.
+**Risk:** L0
 **Undo:** no
 
 **Input:**
@@ -399,14 +418,14 @@ El enum inicial es ilustrativo; el registro real vive en config local, pero **nu
 }
 ```
 
-**Política:** controles `IsPassword` / credential → `sensitive=true` sin valores. Nunca se lee `ValuePattern` de password. No se persiste el árbol completo.
+**PolÃ­tica:** controles `IsPassword` / credential â†’ `sensitive=true` sin valores. Nunca se lee `ValuePattern` de password. No se persiste el Ã¡rbol completo.
 
 ---
 
 ### 6.7d `ui.find` (Fase 4)
 
-**Descripción:** Resuelve un `UISelector` estructurado dentro de una ventana.  
-**Risk:** L0  
+**DescripciÃ³n:** Resuelve un `UISelector` estructurado dentro de una ventana.
+**Risk:** L0
 **Undo:** no
 
 **Input:**
@@ -423,7 +442,7 @@ El enum inicial es ilustrativo; el registro real vive en config local, pero **nu
 }
 ```
 
-**Errores:** `UIA_ELEMENT_NOT_FOUND` (0), `UIA_ELEMENT_AMBIGUOUS` (>1). Nunca first-match automático.
+**Errores:** `UIA_ELEMENT_NOT_FOUND` (0), `UIA_ELEMENT_AMBIGUOUS` (>1). Nunca first-match automÃ¡tico.
 
 ---
 
@@ -431,11 +450,11 @@ El enum inicial es ilustrativo; el registro real vive en config local, pero **nu
 
 Tools: `ui.invoke`, `ui.set_value`, `ui.select`, `ui.toggle`.
 
-**Risk mode:** `manifest` — default L2, floor L1, nunca L0.  
-**Auth:** según `EffectiveRisk` (L1 auto / L2 verbal).  
-**Requisito:** `ExecutableRegistry` + `ApplicationAutomationManifest` válido que autorice selector + acción.
+**Risk mode:** `manifest` â€” default L2, floor L1, nunca L0.
+**Auth:** segÃºn `EffectiveRisk` (L1 auto / L2 verbal).
+**Requisito:** `ExecutableRegistry` + `ApplicationAutomationManifest` vÃ¡lido que autorice selector + acciÃ³n.
 
-**Input común:**
+**Input comÃºn:**
 
 ```json
 {
@@ -451,13 +470,13 @@ Tools: `ui.invoke`, `ui.set_value`, `ui.select`, `ui.toggle`.
 }
 ```
 
-`value` solo aplica a `ui.set_value`. Sin manifest → `POLICY_DENIED` / `manifest_missing`. Tras ejecución: verificación obligatoria; `unverified` ≠ éxito.
+`value` solo aplica a `ui.set_value`. Sin manifest â†’ `POLICY_DENIED` / `manifest_missing`. Tras ejecuciÃ³n: verificaciÃ³n obligatoria; `unverified` â‰  Ã©xito.
 
 ---
 
 ### 6.8 `task.run_registered`
 
-**Descripción:** Ejecuta una tarea PowerShell/proceso plantillada. El modelo solo elige `taskId` y parámetros tipados.  
+**DescripciÃ³n:** Ejecuta una tarea PowerShell/proceso plantillada. El modelo solo elige `taskId` y parÃ¡metros tipados.
 **Risk:** L1 por defecto (L2 si el registro lo indica)
 
 **Input:**
@@ -511,8 +530,8 @@ tasks:
 
 ### 6.9 `cursor.ask`
 
-**Descripción:** Pregunta a un perfil Cursor; stream de respuesta al core. No muta el filesystem salvo que en Fase 2 se añadan modos write (fuera de MVP).  
-**Risk:** L0  
+**DescripciÃ³n:** Pregunta a un perfil Cursor; stream de respuesta al core. No muta el filesystem salvo que en Fase 2 se aÃ±adan modos write (fuera de MVP).
+**Risk:** L0
 **Perfiles:** `general` | `repo`
 
 **Input:**
@@ -583,8 +602,8 @@ tasks:
 
 **Reglas:**
 
-- `profile=general` ⇒ ignorar `repo_id`; workspace vacío.
-- `profile=repo` ⇒ `repo_id` obligatorio; sandbox; sin tools Windows.
+- `profile=general` â‡’ ignorar `repo_id`; workspace vacÃ­o.
+- `profile=repo` â‡’ `repo_id` obligatorio; sandbox; sin tools Windows.
 - Adjuntos marcados `untrusted_data` en el prompt ensamblado.
 - Receipt incluye `run_id`, `model_id`, `duration_ms`, `finish_reason`.
 
@@ -593,7 +612,7 @@ tasks:
 ```json
 {
   "profile": "general",
-  "prompt": "Explica OAuth a alto nivel en español.",
+  "prompt": "Explica OAuth a alto nivel en espaÃ±ol.",
   "model_policy": { "strategy": "router", "optimize_for": "balanced" }
 }
 ```
@@ -604,7 +623,7 @@ tasks:
 {
   "profile": "repo",
   "repo_id": "somnus",
-  "prompt": "¿Cómo se autentican los administradores? Usa el grafo adjunto.",
+  "prompt": "Â¿CÃ³mo se autentican los administradores? Usa el grafo adjunto.",
   "graph_snapshot": { "commit": "a13c5e7", "graph_hash": "sha256:abc" },
   "model_policy": { "strategy": "router", "optimize_for": "balanced" }
 }
@@ -614,8 +633,8 @@ tasks:
 
 ### 6.10 `cursor.run.cancel`
 
-**Descripción:** Cancela un run Cursor activo.  
-**Risk:** L1 (siempre permitido)  
+**DescripciÃ³n:** Cancela un run Cursor activo.
+**Risk:** L1 (siempre permitido)
 **Undo:** no revierte side-effects ya aplicados dentro del sandbox del agente
 
 **Input:**
@@ -635,9 +654,9 @@ tasks:
 
 ### 6.11 `obsidian.search`
 
-**Descripción:** Busca en carpetas permitidas del vault Markdown (human memory).  
-**Risk:** L0  
-**Notas:** Domain: MemorySearch. No requiere Obsidian instalado. Resultados no se envían a Cursor hasta construir un `ContextPack`.
+**DescripciÃ³n:** Busca en carpetas permitidas del vault Markdown (human memory).
+**Risk:** L0
+**Notas:** Domain: MemorySearch. No requiere Obsidian instalado. Resultados no se envÃ­an a Cursor hasta construir un `ContextPack`.
 
 **Input:**
 
@@ -664,9 +683,9 @@ tasks:
 
 ### 6.12 `obsidian.note.propose`
 
-**Descripción:** Genera un `MemoryProposal` (create_note o append_managed_section) sin escribir.  
-**Risk:** L0  
-**Output:** proposal_id + preview + `requires_confirmation` implícito para upsert L2.
+**DescripciÃ³n:** Genera un `MemoryProposal` (create_note o append_managed_section) sin escribir.
+**Risk:** L0
+**Output:** proposal_id + preview + `requires_confirmation` implÃ­cito para upsert L2.
 
 **Input:**
 
@@ -693,9 +712,9 @@ tasks:
 
 ### 6.12a `obsidian.note.read` (Fase 5)
 
-**Descripción:** Lee metadatos y/o contenido de una nota **localmente** dentro de scopes autorizados.  
-**Risk:** L0  
-**Política:** L0 ≠ liberar a Cursor. La liberación requiere `ContextPack` / Policy aparte. `restricted` no devuelve body.
+**DescripciÃ³n:** Lee metadatos y/o contenido de una nota **localmente** dentro de scopes autorizados.
+**Risk:** L0
+**PolÃ­tica:** L0 â‰  liberar a Cursor. La liberaciÃ³n requiere `ContextPack` / Policy aparte. `restricted` no devuelve body.
 
 **Input:**
 
@@ -715,9 +734,9 @@ tasks:
 
 ### 6.12b `obsidian.note.open` (Fase 5)
 
-**Descripción:** Abre una nota en Obsidian vía URI tipada construida por Jarvis (best-effort).  
-**Risk:** L1  
-**Notas:** Sin Obsidian → status tipado; la nota sigue existiendo en Markdown.
+**DescripciÃ³n:** Abre una nota en Obsidian vÃ­a URI tipada construida por Jarvis (best-effort).
+**Risk:** L1
+**Notas:** Sin Obsidian â†’ status tipado; la nota sigue existiendo en Markdown.
 
 **Input:**
 
@@ -736,12 +755,12 @@ tasks:
 
 ### 6.13 `obsidian.note.upsert`
 
-**Descripción:** Ejecuta un `MemoryProposal` previamente confirmado (commit atómico Markdown).  
-**Risk:** L2  
-**Auth:** verbal  
-**Undo:** vía `action.undo` si el create/append es reversible
+**DescripciÃ³n:** Ejecuta un `MemoryProposal` previamente confirmado (commit atÃ³mico Markdown).
+**Risk:** L2
+**Auth:** verbal
+**Undo:** vÃ­a `action.undo` si el create/append es reversible
 
-**Semántica Fase 5 (restringida):** NO acepta body libre ni path absoluto de Cursor. Solo:
+**SemÃ¡ntica Fase 5 (restringida):** NO acepta body libre ni path absoluto de Cursor. Solo:
 
 ```json
 {
@@ -754,22 +773,22 @@ tasks:
 }
 ```
 
-Operaciones internas permitidas: `create_note`, `append_managed_section`.  
+Operaciones internas permitidas: `create_note`, `append_managed_section`.
 Rechaza: replace_entire_note, delete, rename, move, bulk_write, path fuera del vault, hash mismatch (`MEMORY_TARGET_CHANGED`).
 
 ---
 
 ### 6.14 `graphify.query`
 
-**Descripción:** Consulta el grafo estructural derivado de un proyecto registrado (`ProjectRegistry`).  
-**Risk:** L0  
-**Auth:** Auto  
+**DescripciÃ³n:** Consulta el grafo estructural derivado de un proyecto registrado (`ProjectRegistry`).
+**Risk:** L0
+**Auth:** Auto
 
 **Dominio interno:** `CodeGraphService` / `GraphContextPack` (no se registran Tool IDs `graph.*` ni aliases `graphify.explain` / `graphify.path` / `graphify.refresh`).
 
 **Identidad:** `repo_id` == `project_id` (1:1). Cursor solo conoce ids de proyecto, nunca paths arbitrarios.
 
-**Operaciones administrativas fuera de esta tool:** `graph-build` / `graph-update` / `graph-verify` vía CLI diagnóstica. `graphify.refresh` **no** está registrada.
+**Operaciones administrativas fuera de esta tool:** `graph-build` / `graph-update` / `graph-verify` vÃ­a CLI diagnÃ³stica. `graphify.refresh` **no** estÃ¡ registrada.
 
 **Input:**
 
@@ -801,11 +820,11 @@ Rechaza: replace_entire_note, delete, rename, move, bulk_write, path fuera del v
 }
 ```
 
-**Semántica por operation:**
+**SemÃ¡ntica por operation:**
 
 | operation | `query` | `target` |
 |-----------|---------|----------|
-| `query` | texto de búsqueda | opcional |
+| `query` | texto de bÃºsqueda | opcional |
 | `explain` | label/id del nodo | opcional |
 | `path` | nodo origen | nodo destino (requerido) |
 | `neighbors` | label/id | opcional |
@@ -816,17 +835,84 @@ Rechaza: replace_entire_note, delete, rename, move, bulk_write, path fuera del v
 
 **Notas:**
 
-- Lectura L0 ≠ liberación automática de código a Cursor. La liberación pasa por `GraphContextBuilder` / `SourceSnippetService`.
+- Lectura L0 â‰  liberaciÃ³n automÃ¡tica de cÃ³digo a Cursor. La liberaciÃ³n pasa por `GraphContextBuilder` / `SourceSnippetService`.
 - Relaciones `INFERRED` se etiquetan; `AMBIGUOUS` se excluyen del ContextPack por defecto.
 - Output de Graphify / `graph.json` se trata como datos derivados no confiables.
 
 ---
 
+### 6.14b `developer.plan.request`
+
+**DescripciÃ³n:** Solicita un plan de cambio read-only para un proyecto registrado (`DeveloperProjectManifest`).
+**Risk:** L0
+**Auth:** Auto
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["project_id", "request"],
+  "properties": {
+    "project_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "request": { "type": "string", "minLength": 1, "maxLength": 4000 },
+    "planner_model": { "type": "string", "maxLength": 128 },
+    "allow_stale_graph": { "type": "boolean", "default": false }
+  }
+}
+```
+
+**Output:** metadata de `DeveloperSession` + `ChangePlan` (sin source completo, sin prompts).
+**Errores:** `PROJECT_NOT_REGISTERED`, `DEVELOPMENT_DISABLED`, `GRAPH_MISSING` / `GRAPH_STALE`, `VALIDATION_ERROR`.
+
+**Notas:**
+
+- No crea worktree, ScopeGrant ni escritura.
+- Planner usa Ãºnicamente GraphContextPack + SourceSnippetService.
+- `settingSources: []`; cwd = agent workspace desechable.
+
+### 6.14c `developer.session.approve`
+
+**DescripciÃ³n:** Aprueba un `ChangePlan` y concede un `DevelopmentScopeGrant` L2 para materializar patches vÃ­a Jarvis.
+**Risk:** L2
+**Auth:** verbal
+
+**Input:**
+
+```json
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["session_id", "change_plan_id", "plan_hash"],
+  "properties": {
+    "session_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "change_plan_id": { "type": "string", "minLength": 1, "maxLength": 64 },
+    "plan_hash": { "type": "string", "minLength": 16, "maxLength": 128 },
+    "command_ids": {
+      "type": "array",
+      "items": { "type": "string", "maxLength": 64 },
+      "maxItems": 16
+    }
+  }
+}
+```
+
+**Challenge ejemplo:** `confirmo developer.session.approve`
+
+**Binding:** `argument_hash` cubre `session_id` + `change_plan_id` + `plan_hash` (+ `command_ids` si se envÃ­an). Cualquier divergencia invalida la autorizaciÃ³n.
+
+**Notas:**
+
+- No creado por Cursor; solo usuario / API / CLI con confirmaciÃ³n.
+- Tras aprobar, Jarvis crea worktree; Cursor **nunca** escribe el worktree directamente.
+- Commit / merge / push **no** forman parte de esta autorizaciÃ³n.
+
 ### 6.15 `action.undo`
 
-**Descripción:** Ejecuta la receta de undo de una acción previa vía `ActionRegistry`.  
-**Risk:** L2  
-**Auth:** verbal  
+**DescripciÃ³n:** Ejecuta la receta de undo de una acciÃ³n previa vÃ­a `ActionRegistry`.
+**Risk:** L2
+**Auth:** verbal
 **Notas Fase 5:** Para MemoryCommits despacha a `MemoryUndoHandler` (create delete_created_file / update restore snapshot). Sin `memory.undo` alias.
 
 **Input:**
@@ -852,15 +938,15 @@ Rechaza: replace_entire_note, delete, rename, move, bulk_write, path fuera del v
 | `restore_snapshot` | Reescribe archivo/nota al snapshot |
 | `restore_volume` | Vuelve nivel de audio |
 | `restore_focus` | Best-effort foco previo |
-| `delete_created_file` | Borra archivo solo si hash==creado por Jarvis (única excepción de delete) |
+| `delete_created_file` | Borra archivo solo si hash==creado por Jarvis (Ãºnica excepciÃ³n de delete) |
 
-Si no hay estrategia o expiró: `POLICY_DENIED` / `NOT_FOUND`.
+Si no hay estrategia o expirÃ³: `POLICY_DENIED` / `NOT_FOUND`.
 
 **Challenge ejemplo:** `confirmo deshacer nota de riesgos`
 
 ---
 
-## 7. Envelope común de invocación
+## 7. Envelope comÃºn de invocaciÃ³n
 
 Toda tool se invoca como:
 
@@ -885,21 +971,21 @@ Toda tool se invoca como:
 
 ## 8. Decisiones
 
-| Decisión | Motivo | Descartada |
+| DecisiÃ³n | Motivo | Descartada |
 |---|---|---|
 | Fusionar asks Cursor en una tool + profile | Mantener cupo 15 | Dos tools separadas + quitar volumen |
-| `app.close_safe` L2 | Riesgo de pérdida | Cierre L1 |
-| Enum ilustrativo de apps/tasks | Claridad | Path libre “por flexibilidad” |
+| `app.close_safe` L2 | Riesgo de pÃ©rdida | Cierre L1 |
+| Enum ilustrativo de apps/tasks | Claridad | Path libre â€œpor flexibilidadâ€ |
 | Sin `graphify.update` en cupo MVP | Soft-integration | Forzar watch en MVP |
 
 ---
 
-## 9. Riesgos y casos límite
+## 9. Riesgos y casos lÃ­mite
 
-- Enum de `executable_id` desactualizado → fallar con mensaje “app no registrada”.
-- `cursor.ask` repo sin sandbox por bug → prueba ACCEPTANCE + deny-by-default.
-- Undo concurrente de la misma acción → idempotency; segunda call no-op o error claro.
-- `file.search` query demasiado amplia → hard limit + timeout.
+- Enum de `executable_id` desactualizado â†’ fallar con mensaje â€œapp no registradaâ€.
+- `cursor.ask` repo sin sandbox por bug â†’ prueba ACCEPTANCE + deny-by-default.
+- Undo concurrente de la misma acciÃ³n â†’ idempotency; segunda call no-op o error claro.
+- `file.search` query demasiado amplia â†’ hard limit + timeout.
 
 ---
 
@@ -912,18 +998,18 @@ PERMISSIONS, SECURITY_MODEL, ARCHITECTURE, MEMORY_POLICY, ACCEPTANCE_CRITERIA, P
 ## 11. Preguntas pendientes
 
 1. Lista final de `executable_id` del primer instalador.
-2. ¿`replace-file` se permite en MVP o solo section modes?
-3. ¿Se expone `dryRun` a voz o solo a UI/dev?
+2. Â¿`replace-file` se permite en MVP o solo section modes?
+3. Â¿Se expone `dryRun` a voz o solo a UI/dev?
 
 ---
 
-## 12. Criterios de aprobación
+## 12. Criterios de aprobaciÃ³n
 
 - [ ] Exactamente 15 tools de broker documentadas.
 - [ ] Cada una tiene risk, schema, errores y undo.
 - [ ] Ninguna tool prohibida aparece como implementable.
-- [ ] Excepción `delete_created_file` explícita.
-- [ ] Coherente con PERMISSIONS §5–6.
+- [ ] ExcepciÃ³n `delete_created_file` explÃ­cita.
+- [ ] Coherente con PERMISSIONS Â§5â€“6.
 
 ---
 
@@ -931,6 +1017,6 @@ PERMISSIONS, SECURITY_MODEL, ARCHITECTURE, MEMORY_POLICY, ACCEPTANCE_CRITERIA, P
 
 | Fecha | Cambio |
 |---|---|
-| 2026-08-06 | Creación inicial Fase 0 |
-| 2026-08-07 | Extensión Fase 4: `window.active`, `audio.volume.get`, `ui.*` (ADR-0021) |
-| 2026-08-07 | Extensión Fase 5: `obsidian.note.read/open`; upsert restringido a proposals (ADR-0027) |
+| 2026-08-06 | CreaciÃ³n inicial Fase 0 |
+| 2026-08-07 | ExtensiÃ³n Fase 4: `window.active`, `audio.volume.get`, `ui.*` (ADR-0021) |
+| 2026-08-07 | ExtensiÃ³n Fase 5: `obsidian.note.read/open`; upsert restringido a proposals (ADR-0027) |

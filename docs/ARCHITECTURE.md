@@ -406,6 +406,14 @@ Modo: SQLite + WAL. Una escritura dominante (core). Sin servidor externo en Fase
 - Tareas PowerShell por `taskId` enum; **nunca** `powershell.raw`.
 - Documentación: `WINDOWS_AUTOMATION_ARCHITECTURE.md`, `PHASE_4_IMPLEMENTATION.md`.
 
+### 15.5 Developer Mode (Fase 7)
+
+- Worktrees Git aislados bajo `JARVIS_WORKTREE_ROOT`; Cursor usa un agent workspace desechable, no el checkout principal.
+- Frontera **brokered patches**: Cursor emite `PatchProposal`; solo `PatchApplier` escribe el worktree. Sin `git commit` en F7.
+- Tools de catálogo: `developer.plan.request` (L0) y `developer.session.approve` (L2). Custom tools de frontera: `jarvis.source.request`, `jarvis.propose_patch`.
+- Validación vía `SafeCommandRunner` (`command_id` únicamente), `GraphDelta` de sesión y Reviewer independiente hasta `CandidateChangeSet`.
+- Documentación: `DEVELOPER_MODE_ARCHITECTURE.md`, `PATCH_BROKERING.md`, `PHASE_7_IMPLEMENTATION.md`, ADR-0047–0063.
+
 ---
 
 ## 16. Layout del monorepo (objetivo)

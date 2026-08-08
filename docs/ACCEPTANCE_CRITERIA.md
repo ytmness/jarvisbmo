@@ -209,6 +209,37 @@ Todos los F1-xx Pass (o Waive documentado no-security). F1-20…F1-30 no admiten
 
 ---
 
+## 8d. Fase 7 — Developer Mode
+
+Checklist reflects **offline complete**; `cursor_developer_real` **deferred** pending credential rotation (`PHASE_7_ENTRY_GATE.md`).
+
+| ID | Criterio | Estado |
+|---|---|---|
+| F7-01 | Main checkout protegido / sin mutación por Developer Mode | Pass (offline + security) |
+| F7-02 | Worktrees aislados fuera del repo (`JARVIS_WORKTREE_ROOT`) | Pass |
+| F7-03 | Cursor no escribe FS del proyecto; solo `PatchProposal` → `PatchApplier` | Pass |
+| F7-04 | Planner read-only; `ChangePlan` producido | Pass |
+| F7-05 | Escritura requiere `developer.session.approve` L2 | Pass |
+| F7-06 | ScopeGrant ligado a plan / base_commit / command_ids | Pass |
+| F7-07 | Scope expansion se detiene (no widen silencioso) | Pass |
+| F7-08 | Implementer sin shell libre; SafeCommandRunner por `command_id` | Pass |
+| F7-09 | Network deny; sin installs automáticos | Pass |
+| F7-10 | Secrets / `.env` / `.cursor` protegidos; `settingSources: []` | Pass |
+| F7-11 | Git remote + commit/stash/merge bloqueados | Pass |
+| F7-12 | Diff analyze + `git diff --check` + tests externos + fix loop acotado | Pass |
+| F7-13 | GraphDelta de worktree; Reviewer independiente read-only | Pass |
+| F7-14 | `CandidateChangeSet` sin merge/push/deploy/commit | Pass |
+| F7-15 | Cleanup seguro / retención candidates manual | Pass |
+| F7-16 | Suite default offline verde | Pass |
+| F7-17 | Marker `developer_real` disponible (Git real + adapter simulado) | Pass (opt-in) |
+| F7-18 | `cursor_developer_real` + rotación de `CURSOR_API_KEY` | **Deferred** |
+| F7-19 | Prompt injection no amplía scope | Pass (security) |
+| F7-20 | Tools catálogo solo `developer.plan.request` + `developer.session.approve` | Pass |
+
+Definition of Done F7 (cierre de fase completo): F7-01…F7-17 + F7-19–F7-20 Pass **y** F7-18 Pass tras rotación. Cierre offline/documental puede proceder con F7-18 Deferred explícito.
+
+---
+
 ## 9. Plan de pruebas mínimo (Fase 1)
 
 ### 9.1 Unitarias
@@ -328,6 +359,7 @@ Todos los docs de `docs/`. Especialmente PERMISSIONS (F0) y TOOL_CATALOG (F1).
 |---|---|
 | 2026-08-06 | Creación inicial Fase 0 |
 | 2026-08-06 | Registro de cumplimiento Fase 1 (núcleo local) |
+| 2026-08-07 | §8d criterios Fase 7 Developer Mode (offline Pass; cursor_developer_real Deferred) |
 
 ## 18. Registro de cumplimiento Fase 1 (núcleo)
 

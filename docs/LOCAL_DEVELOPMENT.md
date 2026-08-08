@@ -121,6 +121,26 @@ $env:JARVIS_GRAPH_MODE = "fake"        # default tests
 
 Ver `GRAPHIFY_RUNTIME.md`, `GRAPH_TESTING.md` y `PHASE_6_IMPLEMENTATION.md`.
 
+## Developer Mode (Fase 7)
+
+```powershell
+$env:JARVIS_GIT_MODE = "fake"          # default tests
+$env:JARVIS_COMMAND_MODE = "fake"      # FakeCommandRunner
+# $env:JARVIS_GIT_MODE = "real"
+# $env:JARVIS_COMMAND_MODE = "real"
+# $env:JARVIS_WORKTREE_ROOT = "$env:LOCALAPPDATA\ArchStack\Jarvis\worktrees"
+# jarvis-diag dev-status
+# jarvis-diag dev-projects
+# jarvis-diag dev-plan --project fixture-discounts --request "Fix discount edge case"
+# jarvis-diag dev-session <id>
+# pytest -m developer_real
+# pytest -m cursor_developer_real   # after CURSOR_API_KEY rotation
+```
+
+Markers: `developer_real` (Git/worktrees reales + adapter simulado), `cursor_developer_real` (Cursor SDK real; deseleccionado hasta rotación de credencial).
+
+Ver `DEVELOPER_TESTING.md`, `PHASE_7_IMPLEMENTATION.md` y `WORKTREE_SECURITY.md`.
+
 CLI:
 
 ```powershell

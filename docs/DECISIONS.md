@@ -232,3 +232,96 @@
 ## ADR-0046 — Obsidian and Graphify remain separate planes
 
 **Decisión:** MemoryService = conocimiento humano; CodeGraphService = estructura técnica. Sin Graphify→Obsidian ni Obsidian→graph.json.
+
+## ADR-0047 — Brokered Patch Application Instead of Direct Cursor Filesystem Writes
+
+**Contexto:** `@cursor/sdk@1.0.27` no expone allow/deny por path en `Agent.create`. `permissions.json` es configuración ambiental, no frontera primaria. Cargar `settingSources: ["project"]` sobre repos arbitrarios expondría `.cursor/*` no confiable.
+
+**Decisión:**
+
+1. SDK 1.0.27 no ofrece path permissions en `Agent.create`.
+2. `permissions.json` no es frontera primaria de filesystem.
+3. `settingSources: []` permanece por default para Planner/Implementer/Reviewer.
+4. La configuración `.cursor` del proyecto no se carga en F7.
+5. Cursor no recibe el worktree Git como `local.cwd`.
+6. El source se libera solo mediante `SourceSnippetService` / `jarvis.source.request`.
+7. Cursor produce `PatchProposal` vía `jarvis.propose_patch`.
+8. Jarvis valida (`PatchValidator`) y materializa (`PatchApplier`) cambios.
+9. El worktree aislado sigue siendo la única ubicación del código candidato.
+10. `PatchApplier` es la única autoridad de escritura (root resuelto por sesión, nunca por argumento).
+11. El checkout principal permanece inmutable para Developer Mode.
+12. Una futura versión del SDK con sandbox/path-policy verificable puede reevaluar direct-write mediante ADR separado.
+
+**Consecuencia:** `model output ≠ filesystem capability`.
+
+## ADR-0048 — No Git Commit During Developer Mode Phase 7
+
+**Decisión:**
+
+1. Los Git hooks son ejecución de código del repositorio.
+2. F7 no necesita commits para producir candidatos verificables.
+3. `CandidateChangeSet` referencia un worktree con cambios **sin commit**.
+4. Worktrees con candidates no se eliminan automáticamente.
+5. No stash automático.
+6. No `--no-verify` como workaround.
+7. Commit/integración será una capability explícita futura con política Git dedicada (`SafeGitCommitService`).
+
+## ADR-0049 — Worktree-only agent writes (via PatchApplier)
+
+**Decisión:** Solo el worktree de la `DeveloperSession` puede recibir mutaciones, y solo vía `PatchApplier`. El agent workspace desechable nunca se promueve.
+
+## ADR-0050 — Main checkout never modified by Cursor
+
+**Decisión:** Cursor no tiene capability para mutar el checkout principal. Las pruebas de integridad demuestran HEAD/status idénticos.
+
+## ADR-0051 — User-approved DevelopmentScopeGrant
+
+**Decisión:** Escritura requiere `developer.session.approve` L2. El grant liga `project_id`, `base_commit`, `change_plan_id`, scope de paths, `command_ids` y expiry.
+
+## ADR-0052 — Planner / Implementer / Reviewer separated
+
+**Decisión:** Tres runs Cursor con contexto limpio. Subagents deshabilitados. Solo Implementer recibe `jarvis.propose_patch`.
+
+## ADR-0053 — Subagents disabled in Phase 7
+
+**Decisión:** `allow_subagents = false` y `disallowedTools` incluye `task`. Costo/correlación/permisos predecibles.
+
+## ADR-0054 — Cursor shell denied
+
+**Decisión:** `shell` denegado para roles developer. Jarvis ejecuta tests/lint vía `SafeCommandRunner`.
+
+## ADR-0055 — SafeCommandRunner owns execution
+
+**Decisión:** Solo `command_id` registrados. Sin `shell=True`, sin argv libre del modelo, env allowlist, network deny default.
+
+## ADR-0056 — Tests treated as code execution
+
+**Decisión:** `pytest`/`npm test` son ejecución autorizada explícitamente por el manifest. Repos no confiables: commands disabled.
+
+## ADR-0057 — Network denied by default for project commands
+
+**Decisión:** `network = denied`. Internet requiere `NETWORK_ACTION_REQUIRED` y no se habilita automáticamente.
+
+## ADR-0058 — No automatic dependency installs
+
+**Decisión:** Cambios declarativos en `pyproject.toml`/`package.json` pueden formar parte del candidate; `npm/pip/uv install` no se ejecutan en F7 (`DEPENDENCY_CHANGE_REQUIRES_REVIEW`).
+
+## ADR-0059 — Graph-before / after comparison
+
+**Decisión:** Graphify activo del source + grafo temporal del worktree → `GraphDelta`. Sin promover al registry principal.
+
+## ADR-0060 — Reviewer receives deterministic evidence
+
+**Decisión:** Reviewer recibe ChangePlan, diff sanitizado, tests, GraphDelta y source acotado. No recibe chain-of-thought del Implementer.
+
+## ADR-0061 — No automatic merge / push
+
+**Decisión:** F7 termina en `CandidateChangeSet` + revisión humana. Sin merge, cherry-pick, PR, push ni deploy.
+
+## ADR-0062 — Cursor config protected
+
+**Decisión:** Paths `.cursor/**` bloqueados en PatchValidator. El Implementer no puede mutar las reglas que lo gobiernan.
+
+## ADR-0063 — Development artifacts ephemeral
+
+**Decisión:** Worktrees, agent workspaces y graphs de sesión viven fuera del repo; cleanup con retención y bloqueo si hay cambios no preservados.

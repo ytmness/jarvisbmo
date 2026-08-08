@@ -120,6 +120,8 @@ En el MVP: **no hay herramientas L3/L4 registradas**. Si el router detecta inten
 | `obsidian.note.read` | L0 | Auto | Lectura local; no libera a Cursor |
 | `obsidian.note.open` | L1 | Auto | URI tipada; best-effort |
 | `graphify.query` | L0 | Auto | `repo_id` == `project_id`; ops query/path/explain/neighbors/dependents/status; sin `graphify.refresh`; L0 ≠ release completo a Cursor |
+| `developer.plan.request` | L0 | Auto | Read-only ChangePlan; sin worktree ni escritura |
+| `developer.session.approve` | L2 | Verbal | ScopeGrant ligado a session/plan/hash/command_ids; sin commit/merge/push |
 | `cursor.ask` | L0 | Auto | — |
 | `ui.inspect` | L0 | Auto | — |
 | `ui.find` | L0 | Auto | — |
