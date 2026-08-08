@@ -1,0 +1,16 @@
+package = "playwright"
+version = "1.61.0"
+browsers = ["chromium"]
+installation = "playwright-install-chromium"
+
+[policy]
+no_global_browser_fallback = true
+no_personal_profile = true
+no_channel_chrome = true
+no_channel_msedge = true
+strip_cursor_api_key = true
+require_version_match = true
+
+[paths]
+browsers_path = "data/runtime/tools/playwright-browsers"
+metadata_dir = "data/runtime/tools/playwright-browsers/metadata"
