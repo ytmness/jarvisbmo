@@ -11,3 +11,8 @@ allowed_profiles:
   - developer-assistant
 max_context_chars: 6000
 update_policy: manual
+developer:
+  development_enabled: true
+  write_enabled: false
+  worktree_enabled: true
+  commit_policy: blocked

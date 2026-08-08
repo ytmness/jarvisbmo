@@ -1,0 +1,31 @@
+# Offline developer fixture — discounts calculator bug.
+# Prefer JARVIS_PROJECT_FIXTURE_DISCOUNTS_ROOT pointing at a temp git clone.
+project_id: fixture-discounts
+display_name: Fixture Discounts
+repo_root_env: JARVIS_PROJECT_FIXTURE_DISCOUNTS_ROOT
+repo_root: tests/fixtures/developer_repo_template
+enabled: true
+graph_enabled: true
+graph_output_path: data/runtime/graphs/fixture-discounts
+allowed_profiles:
+  - developer-assistant
+max_context_chars: 6000
+update_policy: manual
+developer:
+  development_enabled: true
+  write_enabled: true
+  worktree_enabled: true
+  commit_policy: blocked
+  test_commands:
+    - test
+  # Default write scopes used when building grants for this project: src/**
+  forbidden_paths:
+    - ".git/**"
+    - ".cursor/**"
+    - ".env"
+    - ".env.*"
+    - "*.pem"
+    - "*.key"
+    - "credentials*"
+    - "data/runtime/**"
+    - "out_of_scope/**"

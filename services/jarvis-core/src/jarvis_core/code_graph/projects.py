@@ -9,6 +9,7 @@ from typing import Any
 
 import yaml
 
+from jarvis_developer_contracts.models import DeveloperProjectManifest
 from jarvis_graph_contracts.errors import GraphError, GraphErrorCode
 from jarvis_graph_contracts.models import GraphUpdatePolicy
 
@@ -25,6 +26,7 @@ class ProjectConfig:
     max_context_chars: int
     update_policy: GraphUpdatePolicy
     repo_root_env: str | None = None
+    developer: DeveloperProjectManifest | None = None
 
 
 class ProjectRegistry:
@@ -61,6 +63,12 @@ class ProjectRegistry:
         if not out_path.is_absolute():
             out_path = (repo_root / out_path).resolve()
         policy = GraphUpdatePolicy(str(data.get("update_policy") or "manual"))
+        developer: DeveloperProjectManifest | None = None
+        raw_dev = data.get("developer")
+        if isinstance(raw_dev, dict):
+            payload = dict(raw_dev)
+            payload.setdefault("project_id", project_id)
+            developer = DeveloperProjectManifest.model_validate(payload)
         return ProjectConfig(
             project_id=project_id,
             display_name=str(data.get("display_name") or project_id),
@@ -72,6 +80,7 @@ class ProjectRegistry:
             max_context_chars=int(data.get("max_context_chars") or 6000),
             update_policy=policy,
             repo_root_env=str(env_key) if env_key else None,
+            developer=developer,
         )
 
     def get(self, project_id: str) -> ProjectConfig:
