@@ -46,8 +46,23 @@ class AiOrchestrator:
     catalog: ModelCatalog = field(default_factory=ModelCatalog)
     submit_tool: Any = None
     db: Any = None
+    registry: Any = None
+    persona: Any = None
     executions: dict[str, ExecutionRecord] = field(default_factory=dict)
     available: bool = True
+    # Ephemeral per-session chat turns: [(role, text), ...]. RAM only — never SQLite.
+    session_turns: dict[str, list[tuple[str, str]]] = field(default_factory=dict)
+    max_session_turns: int = 16
+    # Optional callback for streaming TTS: async (execution_id, full_text_so_far, is_final) -> None
+    on_response_delta: Any = None
+    # Optional callback when first response token arrives.
+    on_first_token: Any = None
+    last_latency: dict[str, Any] = field(default_factory=dict)
+    # Active execution for barge-in cancellation.
+    active_execution_id: str | None = None
+
+    def clear_session_memory(self, session_id: str) -> None:
+        self.session_turns.pop(session_id, None)
 
     async def status(self) -> dict[str, Any]:
         await self.adapter.send({"type": "status"})
@@ -78,6 +93,8 @@ class AiOrchestrator:
         visual_context_pack: Any | None = None,
         project_id: str | None = None,
         code_graph: Any | None = None,
+        capability_text: str | None = None,
+        conversation_block: str | None = None,
     ) -> dict[str, Any]:
         profile = get_profile(profile_id)
         # Graph context is automatic only for developer-assistant (+ explicit project).
@@ -112,8 +129,11 @@ class AiOrchestrator:
             model_requested=sdk_model,
         )
         self.executions[execution_id] = record
+        self.active_execution_id = execution_id
 
-        await state_machine.transition(AssistantState.THINKING, reason="ai_ask")
+        # Voice pipeline already enters THINKING before delegating here.
+        if state_machine.state != AssistantState.THINKING:
+            await state_machine.transition(AssistantState.THINKING, reason="ai_ask")
         await self._emit(
             session_id,
             "ai.run.started",
@@ -131,8 +151,25 @@ class AiOrchestrator:
         self._ensure_workspace(profile.profile_id, workspace)
         queue = self.adapter.subscribe_execution(execution_id)
 
+        if capability_text:
+            capabilities = capability_text
+        else:
+            from jarvis_core.ai.capability_manifest import build_capability_manifest
+
+            capabilities = build_capability_manifest(self.registry, profile_id=profile_id)
+        instructions = profile.instructions
+        if self.persona is not None and hasattr(self.persona, "to_instructions_block"):
+            block = self.persona.to_instructions_block()
+            instructions = f"{instructions}\n\n{block}" if instructions else block
         composed = self._compose_prompt(
-            prompt, context_pack, graph_context_pack, web_context_pack, visual_context_pack
+            prompt,
+            context_pack,
+            graph_context_pack,
+            web_context_pack,
+            visual_context_pack,
+            instructions=instructions,
+            conversation=conversation_block if conversation_block is not None else self._format_session_turns(session_id),
+            capabilities=capabilities,
         )
         await self.adapter.send(
             {
@@ -148,6 +185,88 @@ class AiOrchestrator:
                 "use_memory_store": profile_id == "general-assistant",
             }
         )
+
+        # Adapter handlers are fire-and-forget; wait for create before run.send
+        # or real mode races to NO_AGENT.
+        create_timeout_s = profile.timeout_policy.agent_create_timeout_ms / 1000.0
+        try:
+            while True:
+                event = await asyncio.wait_for(queue.get(), timeout=create_timeout_s)
+                typ = event.get("type")
+                payload = event.get("payload", {})
+                if typ == "agent.created":
+                    record.provider_agent_id = payload.get("provider_agent_id")
+                    record.model_effective = payload.get("model")
+                    break
+                if typ in {"run.failed", "provider.unavailable", "error"}:
+                    record.status = "failed" if typ != "provider.unavailable" else "unavailable"
+                    record.error_code = payload.get("error_code") or typ
+                    self.adapter.unsubscribe_execution(execution_id)
+                    await self.adapter.send({"type": "agent.dispose", "execution_id": execution_id})
+                    speak_text = (
+                        "El servicio de razonamiento no está disponible en este momento."
+                        if record.status == "unavailable"
+                        else None
+                    )
+                    if state_machine.state not in {AssistantState.IDLE, AssistantState.THINKING}:
+                        try:
+                            await state_machine.transition(AssistantState.IDLE, reason="ai_create_failed")
+                        except Exception:
+                            state_machine.state = AssistantState.IDLE
+                    await self._emit(
+                        session_id,
+                        "ai.provider.unavailable" if record.status == "unavailable" else "ai.run.failed",
+                        {
+                            "execution_id": execution_id,
+                            "status": record.status,
+                            "error_code": record.error_code,
+                            "response_chars": 0,
+                        },
+                        correlation_id=request_id,
+                    )
+                    return {
+                        "execution_id": execution_id,
+                        "status": record.status,
+                        "response_chars": 0,
+                        "speak_text": speak_text,
+                        "truncated_for_tts": False,
+                        "error_code": record.error_code,
+                        "usage": None,
+                        "model": record.model_effective or sdk_model,
+                        "provider_run_id": None,
+                    }
+        except TimeoutError:
+            record.status = "timeout"
+            record.error_code = "AGENT_CREATE_TIMEOUT"
+            self.adapter.unsubscribe_execution(execution_id)
+            await self.adapter.send({"type": "agent.dispose", "execution_id": execution_id})
+            if state_machine.state not in {AssistantState.IDLE, AssistantState.THINKING}:
+                try:
+                    await state_machine.transition(AssistantState.IDLE, reason="ai_create_timeout")
+                except Exception:
+                    state_machine.state = AssistantState.IDLE
+            await self._emit(
+                session_id,
+                "ai.run.failed",
+                {
+                    "execution_id": execution_id,
+                    "status": "timeout",
+                    "error_code": record.error_code,
+                    "response_chars": 0,
+                },
+                correlation_id=request_id,
+            )
+            return {
+                "execution_id": execution_id,
+                "status": "timeout",
+                "response_chars": 0,
+                "speak_text": None,
+                "truncated_for_tts": False,
+                "error_code": record.error_code,
+                "usage": None,
+                "model": sdk_model,
+                "provider_run_id": None,
+            }
 
         run_payload: dict[str, Any] = {
             "type": "run.send",
@@ -179,6 +298,16 @@ class AiOrchestrator:
                     record.status = "running"
                 elif typ == "response.delta":
                     text = payload.get("text") or ""
+                    if text and not record.response_text:
+                        self.last_latency["cursor_first_token_ms"] = payload.get("elapsed_ms")
+                        self.last_latency["ai_first_token"] = True
+                        if self.on_first_token is not None:
+                            try:
+                                maybe = self.on_first_token()
+                                if asyncio.iscoroutine(maybe):
+                                    await maybe
+                            except Exception:
+                                pass
                     record.response_text += text
                     await self._emit(
                         session_id,
@@ -186,6 +315,11 @@ class AiOrchestrator:
                         {"execution_id": execution_id, "chars": payload.get("chars", len(text))},
                         correlation_id=request_id,
                     )
+                    if self.on_response_delta is not None and text:
+                        try:
+                            await self.on_response_delta(execution_id, record.response_text, False)
+                        except Exception:
+                            pass
                 elif typ == "thinking.signal":
                     await self._emit(
                         session_id,
@@ -246,12 +380,23 @@ class AiOrchestrator:
             await self.adapter.send({"type": "agent.dispose", "execution_id": execution_id})
 
         speak_text = None
+        streamed = False
         if final_status == "completed" and record.response_text:
-            if len(record.response_text) <= profile.tts_max_chars:
-                speak_text = record.response_text
-            # Leave THINKING/IDLE management to caller for TTS.
-            if state_machine.state not in {AssistantState.THINKING, AssistantState.IDLE}:
-                # best-effort return to THINKING when still mid-tool path
+            if self.on_response_delta is not None:
+                try:
+                    await self.on_response_delta(execution_id, record.response_text, True)
+                    streamed = bool(getattr(self, "_streamed_speech", False))
+                except Exception:
+                    streamed = False
+            if profile.tts_max_chars == 0 or len(record.response_text) <= profile.tts_max_chars:
+                from jarvis_audio_contracts.speakable import for_speech
+
+                speak_text = for_speech(record.response_text) or None
+            if streamed:
+                # Chunks already spoken during deltas; avoid double TTS.
+                speak_text = speak_text or "Listo."
+            self._remember_turn(session_id, prompt, record.response_text)
+            if state_machine.state not in {AssistantState.THINKING, AssistantState.IDLE, AssistantState.CONVERSATION_ACTIVE}:
                 pass
         elif final_status == "cancelled":
             try:
@@ -262,7 +407,7 @@ class AiOrchestrator:
         elif final_status == "unavailable":
             speak_text = "El servicio de razonamiento no está disponible en este momento."
         else:
-            if state_machine.state not in {AssistantState.IDLE, AssistantState.THINKING}:
+            if state_machine.state not in {AssistantState.IDLE, AssistantState.THINKING, AssistantState.CONVERSATION_ACTIVE}:
                 try:
                     await state_machine.transition(AssistantState.IDLE, reason="ai_error_idle")
                 except Exception:
@@ -285,6 +430,7 @@ class AiOrchestrator:
                 "response_chars": len(record.response_text),
                 "error_code": record.error_code,
                 "model": record.model_effective or record.model_requested,
+                "streamed_speech": streamed,
             },
             correlation_id=request_id,
         )
@@ -312,6 +458,7 @@ class AiOrchestrator:
             "response_chars": len(record.response_text),
             "speak_text": speak_text,
             "truncated_for_tts": speak_text is None and bool(record.response_text),
+            "streamed_speech": streamed,
             "error_code": record.error_code,
             "usage": record.usage.model_dump(mode="json") if record.usage else None,
             "model": record.model_effective or record.model_requested,
@@ -325,8 +472,18 @@ class AiOrchestrator:
         graph_context_pack: Any | None = None,
         web_context_pack: Any | None = None,
         visual_context_pack: Any | None = None,
+        instructions: str | None = None,
+        conversation: str | None = None,
+        capabilities: str | None = None,
     ) -> str:
-        parts = [prompt]
+        parts: list[str] = []
+        if instructions and instructions.strip():
+            parts.append(instructions.strip())
+        if capabilities and capabilities.strip():
+            parts.append(capabilities.strip())
+        if conversation and conversation.strip():
+            parts.append(conversation.strip())
+        parts.append(prompt)
         if context_pack is not None:
             from jarvis_core.memory.context import MemoryContextBuilder
             from jarvis_memory_contracts.models import ContextPack
@@ -395,6 +552,36 @@ class AiOrchestrator:
                 "height": vpack.image.height,
             }
         ]
+
+    def _format_session_turns(self, session_id: str) -> str | None:
+        turns = self.session_turns.get(session_id) or []
+        if not turns:
+            return None
+        lines = [
+            "Conversación reciente de esta sesión (solo en RAM; úsala como memoria corta). "
+            "No inventes turnos que no aparezcan aquí:"
+        ]
+        for role, text in turns[-self.max_session_turns :]:
+            compact = " ".join((text or "").split())
+            if len(compact) > 900:
+                compact = compact[:899].rsplit(" ", 1)[0] + "…"
+            label = "Usuario" if role == "user" else "Jarvis"
+            lines.append(f"{label}: {compact}")
+        return "\n".join(lines)
+
+    def _remember_turn(self, session_id: str, user_text: str, assistant_text: str) -> None:
+        user = " ".join((user_text or "").split()).strip()
+        assistant = " ".join((assistant_text or "").split()).strip()
+        if not user and not assistant:
+            return
+        bucket = self.session_turns.setdefault(session_id, [])
+        if user:
+            bucket.append(("user", user[:2000]))
+        if assistant:
+            bucket.append(("assistant", assistant[:2000]))
+        overflow = len(bucket) - self.max_session_turns
+        if overflow > 0:
+            del bucket[:overflow]
 
     async def cancel(self, execution_id: str) -> dict[str, Any]:
         await self.adapter.send({"type": "run.cancel", "execution_id": execution_id})

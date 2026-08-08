@@ -1,0 +1,365 @@
+"""Intent classification for Conversation Runtime."""
+
+from __future__ import annotations
+
+import re
+from enum import StrEnum
+from typing import Any
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class IntentCategory(StrEnum):
+    LOCAL_CONTROL = "LOCAL_CONTROL"
+    MEMORY = "MEMORY"
+    WEB = "WEB"
+    VISION = "VISION"
+    DEVELOPER = "DEVELOPER"
+    CONVERSATION = "CONVERSATION"
+    SYSTEM = "SYSTEM"
+    SLEEP = "SLEEP"
+    INTERRUPT = "INTERRUPT"
+    UNKNOWN = "UNKNOWN"
+
+
+class IntentDecision(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    intent: IntentCategory
+    confidence: float = Field(ge=0.0, le=1.0)
+    route: str  # fast_path | cursor | sleep | stop | conversation
+    tool_id: str | None = None
+    arguments: dict[str, Any] = Field(default_factory=dict)
+    parsed_arguments: dict[str, Any] = Field(default_factory=dict)
+    needs_ai: bool = False
+    ambiguity: bool = False
+    reason_code: str = "ok"
+    speak: str | None = None
+    style_class: str = "command"  # command | factual | research | developer | error | conversation
+
+
+_APP_ALIASES = {
+    "calculadora": "calculator",
+    "calculator": "calculator",
+    "notepad": "notepad",
+    "bloc de notas": "notepad",
+    "explorador": "explorer",
+    "explorer": "explorer",
+    "cursor": "cursor",
+}
+
+_OPEN_RE = re.compile(r"\b(?:abre|abrir|abre(?:me)?|lanza|inicia)\s+(?:la\s+|el\s+)?(.+)$", re.I)
+_CLOSE_RE = re.compile(r"\b(?:cierra|cerrar)\s+(?:la\s+|el\s+)?(.+)$", re.I)
+_FOCUS_RE = re.compile(r"\b(?:cambia(?:te)?\s+a|enfoca|foco(?:\s+en)?|ve\s+a)\s+(.+)$", re.I)
+_VOLUME_SET_RE = re.compile(
+    r"\b(?:(?:pon|pon(?:me)?|ajusta)\s+(?:el\s+)?volumen(?:\s+al|\s+a)?\s*|volumen(?:\s+al|\s+a)\s*)(\d{1,3})\s*%?",
+    re.I,
+)
+_VOLUME_UP_RE = re.compile(r"\b(?:sube|aumenta|alza)\s+(?:el\s+)?volumen(?:\s+(\d{1,3})\s*%?)?\b", re.I)
+_VOLUME_DOWN_RE = re.compile(r"\b(?:baja|reduce|disminuye)\s+(?:el\s+)?volumen(?:\s+(\d{1,3})\s*%?)?\b", re.I)
+_VOLUME_GET_RE = re.compile(r"\b(?:qu[eé]\s+volumen|volumen\s+tengo|volumen\s+actual)\b", re.I)
+_SYSTEM_RE = re.compile(
+    r"\b(?:estado\s+del?\s+sistema|system\s+status|c[oó]mo\s+est[aá]s|est[aá]s\s+(?:listo|activo)|"
+    r"runtime\s+status|qu[eé]\s+backends|modo\s+de\s+arranque)\b",
+    re.I,
+)
+_ACTIVE_RE = re.compile(r"\b(?:qu[eé]\s+ventana|ventana\s+activa|estoy\s+usando|foreground)\b", re.I)
+_LIST_WIN_RE = re.compile(r"\b(?:qu[eé]\s+ventanas|ventanas\s+abiertas|lista(?:r)?\s+ventanas)\b", re.I)
+_MEMORY_WRITE_RE = re.compile(
+    r"\b(?:recuerda|guarda|anota|guarda\s+en\s+(?:tu\s+)?memoria|gu[aá]rdalo)\b",
+    re.I,
+)
+_MEMORY_READ_RE = re.compile(
+    r"\b(?:qu[eé]\s+recuerdas|qu[eé]\s+sabes\s+de|hab[ií]amos\s+(?:elegido|decidido)|busca(?:\s+en)?\s+(?:la\s+)?(?:nota|notas|memoria))\b",
+    re.I,
+)
+_WEB_RE = re.compile(r"\b(?:busca|versi[oó]n\s+actual|actual(?:mente)?|en\s+internet|playwright)\b", re.I)
+_VISION_RE = re.compile(
+    r"\b(?:qu[eé]\s+(?:est[aá]s\s+)?viendo|inspecciona(?:\s+esta)?\s+ventana|qu[eé]\s+aparece|captura)\b",
+    re.I,
+)
+_DEV_RE = re.compile(
+    r"\b(?:c[oó]mo\s+se\s+conecta|arquitectura|graphify|refactor|implementa|patch|worktree)\b",
+    re.I,
+)
+_STOP_RE = re.compile(r"^(?:detente|para|basta|stop|c[aá]llate|silencio)$", re.I)
+_SLEEP_RE = re.compile(
+    r"(?:gracias\s+jarvis|puedes\s+dormir|eso\s+es\s+todo|descansa|"
+    r"ya\s+no\s+te\s+necesito|cierra\s+(?:la\s+)?conversaci[oó]n|duerme(?:te)?|cerrar\s+conversaci[oó]n)",
+    re.I,
+)
+
+
+def _resolve_app(raw: str) -> str | None:
+    s = " ".join(raw.strip().lower().split())
+    s = re.sub(r"[.!?]+$", "", s)
+    for alias, exe in _APP_ALIASES.items():
+        if alias in s:
+            return exe
+    return None
+
+
+class IntentRouter:
+    """Hybrid deterministic rules → typed decision; ambiguous → AI fallback."""
+
+    confidence_threshold: float = 0.85
+
+    def route(self, transcript: str) -> IntentDecision:
+        text = " ".join((transcript or "").strip().split())
+        if not text:
+            return IntentDecision(
+                intent=IntentCategory.UNKNOWN,
+                confidence=1.0,
+                route="cursor",
+                needs_ai=True,
+                ambiguity=True,
+                reason_code="empty",
+                style_class="conversation",
+            )
+
+        if _STOP_RE.match(text):
+            return IntentDecision(
+                intent=IntentCategory.INTERRUPT,
+                confidence=0.99,
+                route="stop",
+                tool_id="audio.stop",
+                arguments={},
+                parsed_arguments={},
+                needs_ai=False,
+                speak="De acuerdo.",
+                reason_code="interrupt_keyword",
+                style_class="command",
+            )
+        if _SLEEP_RE.search(text):
+            return IntentDecision(
+                intent=IntentCategory.SLEEP,
+                confidence=0.95,
+                route="sleep",
+                needs_ai=False,
+                speak="Descanso.",
+                reason_code="sleep_phrase",
+                style_class="command",
+            )
+
+        m = _VOLUME_UP_RE.search(text)
+        if m:
+            delta = int(m.group(1)) if m.group(1) else 10
+            delta = max(1, min(30, delta))
+            return IntentDecision(
+                intent=IntentCategory.LOCAL_CONTROL,
+                confidence=0.9,
+                route="fast_path",
+                tool_id="audio.volume.set",
+                arguments={"delta": delta, "relative": "up"},
+                parsed_arguments={"delta": delta, "relative": "up"},
+                needs_ai=False,
+                speak="Listo.",
+                reason_code="volume_up",
+                style_class="command",
+            )
+        m = _VOLUME_DOWN_RE.search(text)
+        if m:
+            delta = int(m.group(1)) if m.group(1) else 10
+            delta = max(1, min(30, delta))
+            return IntentDecision(
+                intent=IntentCategory.LOCAL_CONTROL,
+                confidence=0.9,
+                route="fast_path",
+                tool_id="audio.volume.set",
+                arguments={"delta": delta, "relative": "down"},
+                parsed_arguments={"delta": delta, "relative": "down"},
+                needs_ai=False,
+                speak="Listo.",
+                reason_code="volume_down",
+                style_class="command",
+            )
+        m = _VOLUME_SET_RE.search(text)
+        if m:
+            level = max(0, min(100, int(m.group(1))))
+            return IntentDecision(
+                intent=IntentCategory.LOCAL_CONTROL,
+                confidence=0.92,
+                route="fast_path",
+                tool_id="audio.volume.set",
+                arguments={"level": level},
+                parsed_arguments={"level": level},
+                needs_ai=False,
+                speak="Listo.",
+                reason_code="volume_set",
+                style_class="command",
+            )
+        if _VOLUME_GET_RE.search(text):
+            return IntentDecision(
+                intent=IntentCategory.LOCAL_CONTROL,
+                confidence=0.9,
+                route="fast_path",
+                tool_id="audio.volume.get",
+                arguments={},
+                needs_ai=False,
+                reason_code="volume_get",
+                style_class="factual",
+            )
+        if _SYSTEM_RE.search(text):
+            return IntentDecision(
+                intent=IntentCategory.SYSTEM,
+                confidence=0.9,
+                route="fast_path",
+                tool_id="system.get_status",
+                arguments={},
+                needs_ai=False,
+                reason_code="system_status",
+                style_class="factual",
+            )
+        if _ACTIVE_RE.search(text):
+            return IntentDecision(
+                intent=IntentCategory.LOCAL_CONTROL,
+                confidence=0.9,
+                route="fast_path",
+                tool_id="window.active",
+                arguments={},
+                needs_ai=False,
+                reason_code="window_active",
+                style_class="factual",
+            )
+        if _LIST_WIN_RE.search(text):
+            return IntentDecision(
+                intent=IntentCategory.LOCAL_CONTROL,
+                confidence=0.9,
+                route="fast_path",
+                tool_id="window.list",
+                arguments={},
+                needs_ai=False,
+                reason_code="window_list",
+                style_class="factual",
+            )
+
+        m = _OPEN_RE.search(text)
+        if m:
+            app = _resolve_app(m.group(1))
+            if app:
+                return IntentDecision(
+                    intent=IntentCategory.LOCAL_CONTROL,
+                    confidence=0.93,
+                    route="fast_path",
+                    tool_id="app.open",
+                    arguments={"executable_id": app},
+                    parsed_arguments={"executable_id": app},
+                    needs_ai=False,
+                    speak="Listo.",
+                    reason_code="app_open",
+                    style_class="command",
+                )
+            return IntentDecision(
+                intent=IntentCategory.LOCAL_CONTROL,
+                confidence=0.55,
+                route="cursor",
+                needs_ai=True,
+                ambiguity=True,
+                reason_code="app_unresolved",
+                style_class="error",
+            )
+
+        m = _CLOSE_RE.search(text)
+        if m:
+            app = _resolve_app(m.group(1))
+            if app:
+                return IntentDecision(
+                    intent=IntentCategory.LOCAL_CONTROL,
+                    confidence=0.9,
+                    route="fast_path",
+                    tool_id="app.close_safe",
+                    arguments={"executable_id": app},
+                    parsed_arguments={"executable_id": app},
+                    needs_ai=False,
+                    speak="De acuerdo.",
+                    reason_code="app_close",
+                    style_class="command",
+                )
+
+        m = _FOCUS_RE.search(text)
+        if m:
+            app = _resolve_app(m.group(1))
+            if app:
+                return IntentDecision(
+                    intent=IntentCategory.LOCAL_CONTROL,
+                    confidence=0.86,
+                    route="fast_path",
+                    tool_id="window.focus",
+                    arguments={"title_contains": app},
+                    parsed_arguments={"title_contains": app},
+                    needs_ai=False,
+                    speak="Listo.",
+                    reason_code="window_focus",
+                    style_class="command",
+                )
+
+        if _MEMORY_WRITE_RE.search(text):
+            return IntentDecision(
+                intent=IntentCategory.MEMORY,
+                confidence=0.8,
+                route="cursor",
+                needs_ai=True,
+                reason_code="memory_write",
+                style_class="conversation",
+            )
+        if _MEMORY_READ_RE.search(text):
+            q = re.sub(_MEMORY_READ_RE, "", text).strip(" .,")
+            if len(q) >= 3:
+                return IntentDecision(
+                    intent=IntentCategory.MEMORY,
+                    confidence=0.88,
+                    route="fast_path",
+                    tool_id="obsidian.search",
+                    arguments={"query": q[:200]},
+                    parsed_arguments={"query": q[:200]},
+                    needs_ai=False,
+                    reason_code="memory_search",
+                    style_class="factual",
+                )
+            return IntentDecision(
+                intent=IntentCategory.MEMORY,
+                confidence=0.75,
+                route="cursor",
+                needs_ai=True,
+                reason_code="memory_read",
+                style_class="factual",
+            )
+
+        if _VISION_RE.search(text):
+            return IntentDecision(
+                intent=IntentCategory.VISION,
+                confidence=0.85,
+                route="cursor",
+                tool_id="vision.inspect",
+                needs_ai=True,
+                reason_code="vision_inspect",
+                style_class="factual",
+            )
+        if _DEV_RE.search(text):
+            return IntentDecision(
+                intent=IntentCategory.DEVELOPER,
+                confidence=0.8,
+                route="cursor",
+                needs_ai=True,
+                reason_code="developer",
+                style_class="developer",
+            )
+        if _WEB_RE.search(text):
+            return IntentDecision(
+                intent=IntentCategory.WEB,
+                confidence=0.8,
+                route="cursor",
+                needs_ai=True,
+                reason_code="web_research",
+                style_class="research",
+            )
+
+        return IntentDecision(
+            intent=IntentCategory.CONVERSATION,
+            confidence=0.4,
+            route="cursor",
+            needs_ai=True,
+            ambiguity=True,
+            reason_code="conversational_fallback",
+            style_class="conversation",
+        )
