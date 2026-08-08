@@ -1,0 +1,19 @@
+process_names:
+  - LogonUI.exe
+  - consent.exe
+  - CredentialDialogXamlHost.exe
+  - CredentialUIBroker.exe
+password_manager_tokens:
+  - 1password
+  - lastpass
+  - bitwarden
+  - keepass
+  - dashlane
+  - nordpass
+  - enpass
+  - roboform
+title_keywords:
+  - password
+  - credential
+  - login
+  - sign in

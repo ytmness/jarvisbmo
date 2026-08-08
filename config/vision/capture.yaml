@@ -1,0 +1,9 @@
+max_image_dimension: 1280
+max_image_bytes: 2000000
+max_visual_requests_per_session: 20
+min_visual_request_interval_ms: 2000
+max_frequency_hz: 0.5
+tmp_root: data/runtime/vision/tmp
+session_budgets:
+  max_captures_per_session: 20
+  max_ai_releases_per_session: 5
