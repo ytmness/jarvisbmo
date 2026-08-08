@@ -141,6 +141,26 @@ Markers: `developer_real` (Git/worktrees reales + adapter simulado), `cursor_dev
 
 Ver `DEVELOPER_TESTING.md`, `PHASE_7_IMPLEMENTATION.md` y `WORKTREE_SECURITY.md`.
 
+## Browser Plane (Fase 8)
+
+```powershell
+# Install isolated Chromium (does NOT touch personal Chrome/Edge)
+pwsh -File scripts/install-playwright-runtime.ps1
+# pwsh -File scripts/remove-playwright-runtime.ps1
+
+$env:JARVIS_BROWSER_MODE = "fake"          # default under pytest / offline
+# $env:JARVIS_BROWSER_MODE = "playwright"  # requires verified runtime install
+# jarvis-diag browser-status
+# jarvis-diag browser-runtime-status
+# jarvis-diag browser-open --url "https://example.com"
+# jarvis-diag browser-search --query "playwright python"
+# pytest -m browser_real                   # deselected by default addopts
+```
+
+Pin: `playwright==1.61.0` in `config/toolchain/playwright.toml` (Chromium only). Marker: `browser_real` (HTTPS públicas con Chromium aislado; opt-in).
+
+Ver `PLAYWRIGHT_RUNTIME.md`, `BROWSER_TESTING.md`, `BROWSER_ARCHITECTURE.md` y `PHASE_8_IMPLEMENTATION.md`.
+
 CLI:
 
 ```powershell

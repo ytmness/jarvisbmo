@@ -1,7 +1,7 @@
 # ACCEPTANCE_CRITERIA.md — Criterios de aceptación
 
-**Estado:** Normativo (Fase 0)  
-**Propietario:** ArchStack LLC  
+**Estado:** Normativo (Fase 0)
+**Propietario:** ArchStack LLC
 **Última revisión:** 2026-08-06
 
 ---
@@ -240,6 +240,39 @@ Definition of Done F7 (cierre de fase completo): F7-01…F7-17 + F7-19–F7-20 P
 
 ---
 
+## 8e. Fase 8 — Browser Plane
+
+Checklist reflects **implementation complete** for Browser Plane code and policies; offline / network / `browser_real` suites validated at F8 close (`PHASE_8_ENTRY_GATE.md`, `BROWSER_TESTING.md`). Login/auth remaining **out of scope**.
+
+| ID | Criterio | Estado |
+|---|---|---|
+| F8-01 | Playwright fijado `1.61.0` (no `latest` / no auto-promote `1.62.0`) | Pass |
+| F8-02 | Chromium runtime aislado bajo `PLAYWRIGHT_BROWSERS_PATH` | Pass |
+| F8-03 | Sin modificar Chrome/Edge personal; sin `channel=chrome\|msedge` | Pass |
+| F8-04 | `BrowserBackend` desacoplado (`Fake` / `Playwright`) | Pass |
+| F8-05 | Cursor no importa Playwright ni controla `BrowserContext` | Pass |
+| F8-06 | Contextos efímeros; sin auth persistence / `storage_state` | Pass |
+| F8-07 | Sin cookies en SQLite ni en `WebContextPack` hacia Cursor | Pass |
+| F8-08 | `NavigationPolicy` en navegación y redirects | Pass |
+| F8-09 | localhost / RFC1918 / metadata / IPv6 privado denegados | Pass |
+| F8-10 | Puertos y esquemas peligrosos denegados | Pass |
+| F8-11 | Search / open / read / find operativos vía broker | Pass |
+| F8-12 | Provenance + presupuesto + etiqueta UNTRUSTED en pack | Pass |
+| F8-13 | Prompt injection no cambia permissions | Pass (security suite) |
+| F8-14 | Sin JS arbitrario / mouse / screenshots / OCR / form submit / login | Pass (by design) |
+| F8-15 | Downloads quarantine-only; nada ejecutado | Pass |
+| F8-16 | Suite default offline con `FakeBrowserBackend` | Pass (close validation) |
+| F8-17 | Suite network security | Pass (close validation) |
+| F8-18 | Marker `browser_real` opt-in verde | Pass (opt-in) |
+| F8-19 | Voice → Browser → Cursor simulado → TTS | Pass (offline E2E) |
+| F8-20 | Browser Plane no entra a Developer Mode Implementer | Pass |
+| F8-21 | Graphify code-only; Memory sin auto-ingest web | Pass |
+| F8-22 | Auth / login / cookies persistentes | **Out of scope** (`AUTHENTICATED_BROWSER_UNSUPPORTED`) |
+
+Definition of Done F8: F8-01…F8-21 Pass con suites offline/network/`browser_real` ejecutadas en cierre; F8-22 permanece fuera de alcance por diseño.
+
+---
+
 ## 9. Plan de pruebas mínimo (Fase 1)
 
 ### 9.1 Unitarias
@@ -321,7 +354,7 @@ Todos los docs de `docs/`. Especialmente PERMISSIONS (F0) y TOOL_CATALOG (F1).
 ## 14. Preguntas pendientes
 
 1. ¿Se exige cobertura de línea mínima (% )? Propuesta: no; preferir contract+policy tests.
-2. ¿Dónde vive el corpus de audio de test (LFS)? 
+2. ¿Dónde vive el corpus de audio de test (LFS)?
 3. ¿Gate de CI bloqueante desde el primer commit de código?
 
 ---
@@ -360,6 +393,7 @@ Todos los docs de `docs/`. Especialmente PERMISSIONS (F0) y TOOL_CATALOG (F1).
 | 2026-08-06 | Creación inicial Fase 0 |
 | 2026-08-06 | Registro de cumplimiento Fase 1 (núcleo local) |
 | 2026-08-07 | §8d criterios Fase 7 Developer Mode (offline Pass; cursor_developer_real Deferred) |
+| 2026-08-07 | §8e criterios Fase 8 Browser Plane (auth Out of scope) |
 
 ## 18. Registro de cumplimiento Fase 1 (núcleo)
 

@@ -1,7 +1,7 @@
 # ARCHITECTURE.md — Arquitectura de Jarvis
 
-**Estado:** Normativo (Fase 0)  
-**Propietario:** ArchStack LLC  
+**Estado:** Normativo (Fase 0)
+**Propietario:** ArchStack LLC
 **Última revisión:** 2026-08-06
 
 ---
@@ -413,6 +413,14 @@ Modo: SQLite + WAL. Una escritura dominante (core). Sin servidor externo en Fase
 - Tools de catálogo: `developer.plan.request` (L0) y `developer.session.approve` (L2). Custom tools de frontera: `jarvis.source.request`, `jarvis.propose_patch`.
 - Validación vía `SafeCommandRunner` (`command_id` únicamente), `GraphDelta` de sesión y Reviewer independiente hasta `CandidateChangeSet`.
 - Documentación: `DEVELOPER_MODE_ARCHITECTURE.md`, `PATCH_BROKERING.md`, `PHASE_7_IMPLEMENTATION.md`, ADR-0047–0063.
+
+### 15.6 Browser Plane (Fase 8)
+
+- Chromium **aislado** vía Playwright 1.61.0 bajo `PLAYWRIGHT_BROWSERS_PATH` (`data/runtime/tools/playwright-browsers/`). Sin perfiles personales Chrome/Edge ni UI Automation sobre el browser.
+- `NavigationPolicy` ante cada navegación y redirect (esquemas, puertos 80/443, red privada/SSRF, sin login autenticado en F8).
+- Cursor recibe únicamente `WebContextPack` etiquetado `UNTRUSTED_EXTERNAL_CONTENT`; no importa Playwright ni controla `BrowserContext`.
+- Tools de catálogo: `browser.search`, `browser.read`, `browser.find` (L0) y `browser.open` (L1). Browser Plane **no** se expone al Implementer de Developer Mode (network F7 sigue deny).
+- Documentación: `BROWSER_ARCHITECTURE.md`, `PHASE_8_IMPLEMENTATION.md`, `NAVIGATION_POLICY.md`, `WEB_CONTEXT_PACK.md`, ADR-0064–0078.
 
 ---
 

@@ -16,7 +16,9 @@ Jarvis no es un chatbot con acceso libre al teclado y al mouse. Es una plataform
 
 **Fase 7 — Developer Mode.** Worktrees aislados, Planner/Implementer/Reviewer, parches brokered (`PatchApplier`), `SafeCommandRunner`, `CandidateChangeSet` sin commit. Offline completo; `cursor_developer_real` pendiente de rotación de credencial.
 
-Ver [docs/PHASE_6_IMPLEMENTATION.md](docs/PHASE_6_IMPLEMENTATION.md), [docs/PHASE_7_IMPLEMENTATION.md](docs/PHASE_7_IMPLEMENTATION.md) y [docs/DEVELOPER_MODE_ARCHITECTURE.md](docs/DEVELOPER_MODE_ARCHITECTURE.md).
+**Fase 8 — Browser Plane.** Chromium aislado (Playwright 1.61.0), `NavigationPolicy` anti-SSRF, sesiones efímeras, búsqueda pública degradable y `WebContextPack` hacia Cursor. Sin login ni perfiles personales; `browser_real` opt-in.
+
+Ver [docs/PHASE_6_IMPLEMENTATION.md](docs/PHASE_6_IMPLEMENTATION.md), [docs/PHASE_7_IMPLEMENTATION.md](docs/PHASE_7_IMPLEMENTATION.md), [docs/PHASE_8_IMPLEMENTATION.md](docs/PHASE_8_IMPLEMENTATION.md), [docs/DEVELOPER_MODE_ARCHITECTURE.md](docs/DEVELOPER_MODE_ARCHITECTURE.md) y [docs/BROWSER_ARCHITECTURE.md](docs/BROWSER_ARCHITECTURE.md).
 
 Ver también [docs/PHASE_3_IMPLEMENTATION.md](docs/PHASE_3_IMPLEMENTATION.md) y [docs/CURSOR_SDK_ARCHITECTURE.md](docs/CURSOR_SDK_ARCHITECTURE.md).
 
@@ -39,6 +41,9 @@ Fase 2 (voz local) permanece operativa.
 | [docs/PHASE_5_IMPLEMENTATION.md](docs/PHASE_5_IMPLEMENTATION.md) | Implementación Fase 5 |
 | [docs/PHASE_6_IMPLEMENTATION.md](docs/PHASE_6_IMPLEMENTATION.md) | Implementación Fase 6 |
 | [docs/PHASE_7_IMPLEMENTATION.md](docs/PHASE_7_IMPLEMENTATION.md) | Implementación Fase 7 |
+| [docs/PHASE_8_IMPLEMENTATION.md](docs/PHASE_8_IMPLEMENTATION.md) | Implementación Fase 8 |
+| [docs/BROWSER_ARCHITECTURE.md](docs/BROWSER_ARCHITECTURE.md) | Browser Plane / WebContextPack |
+| [docs/PLAYWRIGHT_RUNTIME.md](docs/PLAYWRIGHT_RUNTIME.md) | Runtime Chromium aislado |
 | [docs/DEVELOPER_MODE_ARCHITECTURE.md](docs/DEVELOPER_MODE_ARCHITECTURE.md) | Developer Mode / patch brokering |
 | [docs/GRAPH_INTELLIGENCE_ARCHITECTURE.md](docs/GRAPH_INTELLIGENCE_ARCHITECTURE.md) | Plano de grafo de código |
 | [docs/GRAPHIFY_RUNTIME.md](docs/GRAPHIFY_RUNTIME.md) | Runtime Graphify aislado |
