@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import os
 from typing import Any
 
 from fastapi import Depends, FastAPI, Header, HTTPException, WebSocket, WebSocketDisconnect
@@ -646,6 +647,16 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
             "headers",
             "proxy",
             "storage_state",
+            "hwnd",
+            "x",
+            "y",
+            "coordinates",
+            "region",
+            "monitor",
+            "screen",
+            "capture_path",
+            "output_path",
+            "backend",
         ):
             if banned in body:
                 raise HTTPException(status_code=400, detail=f"{banned} is not allowed")
@@ -1150,6 +1161,94 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
     ) -> dict[str, Any]:
         browser = _require_browser()
         return await browser.links(browser_session_id)
+
+    # --- Vision Plane Phase 9 ---
+    def _require_vision() -> Any:
+        if ctx.vision is None:
+            raise HTTPException(status_code=503, detail="vision plane unavailable")
+        return ctx.vision
+
+    @app.get("/v1/vision/status")
+    async def vision_status(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        vision = _require_vision()
+        return await vision.status()
+
+    @app.post("/v1/vision/inspect")
+    async def vision_inspect(
+        body: dict[str, Any],
+        session_id: str = Depends(require_session),
+    ) -> dict[str, Any]:
+        _deny_arbitrary_inputs(body)
+        args: dict[str, Any] = {
+            "session_id": session_id,
+            "purpose": body.get("purpose") or "inspect window",
+            "include_uia": bool(body.get("include_uia", True)),
+            "release_to_ai": bool(body.get("release_to_ai") or False),
+        }
+        if body.get("window_id"):
+            args["window_id"] = body.get("window_id")
+        if body.get("process_name"):
+            args["process_name"] = body.get("process_name")
+        if body.get("max_image_dimension") is not None:
+            args["max_image_dimension"] = body.get("max_image_dimension")
+        if body.get("image_quality") is not None:
+            args["image_quality"] = body.get("image_quality")
+        if body.get("model_id"):
+            args["model_id"] = body.get("model_id")
+        if body.get("detect_change") is not None:
+            args["detect_change"] = body.get("detect_change")
+        if body.get("run_analysis") is not None:
+            args["run_analysis"] = body.get("run_analysis")
+        result = await ctx.submit_tool(
+            session_id,
+            tool_id="vision.inspect",
+            arguments=args,
+            expected_risk=RiskLevel.L1,
+        )
+        return result.model_dump(mode="json")
+
+    @app.get("/v1/vision/captures/{capture_id}/metadata")
+    async def vision_capture_metadata(
+        capture_id: str,
+        session_id: str = Depends(require_session),
+    ) -> dict[str, Any]:
+        _require_vision()
+        row = ctx.db.get_vision_capture(capture_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="capture not found")
+        return {"ok": True, "capture": row}
+
+    @app.post("/v1/vision/captures/{capture_id}/analyze")
+    async def vision_capture_analyze(
+        capture_id: str,
+        body: dict[str, Any] | None = None,
+        session_id: str = Depends(require_session),
+    ) -> dict[str, Any]:
+        body = body or {}
+        _deny_arbitrary_inputs(body)
+        vision = _require_vision()
+        row = ctx.db.get_vision_capture(capture_id)
+        if row is None:
+            raise HTTPException(status_code=404, detail="capture not found")
+        metadata = dict(row)
+        metadata["capture_id"] = capture_id
+        return await vision.analyze_from_metadata(
+            metadata,
+            session_id=session_id,
+            purpose=str(body.get("purpose") or "analyze stored capture"),
+            model_id=body.get("model_id"),
+        )
+
+    @app.post("/v1/vision/dev/save-test-capture")
+    async def vision_dev_save_test_capture(
+        session_id: str = Depends(require_session),
+    ) -> dict[str, Any]:
+        mode = os.environ.get("JARVIS_VISION_MODE", "fake").lower()
+        if mode not in {"fake", ""} and not os.environ.get("PYTEST_CURRENT_TEST"):
+            if os.environ.get("JARVIS_WINDOWS_MODE", "").lower() != "fake":
+                raise HTTPException(status_code=403, detail="dev capture only in fake vision mode")
+        vision = _require_vision()
+        return await vision.save_test_capture(session_id)
 
     return app
 

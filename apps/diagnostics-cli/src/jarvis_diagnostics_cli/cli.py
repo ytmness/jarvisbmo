@@ -255,6 +255,18 @@ def main(argv: list[str] | None = None) -> None:
     p_bc = sub.add_parser("browser-close")
     p_bc.add_argument("session_id")
 
+    sub.add_parser("vision-status")
+    sub.add_parser("vision-capture-active")
+    p_via = sub.add_parser("vision-inspect-active")
+    p_via.add_argument("purpose")
+    p_via.add_argument("--release-to-ai", action="store_true")
+    p_viw = sub.add_parser("vision-inspect-window")
+    p_viw.add_argument("window_id")
+    p_viw.add_argument("purpose")
+    p_viw.add_argument("--release-to-ai", action="store_true")
+    sub.add_parser("vision-models")
+    sub.add_parser("vision-save-test-capture")
+
     args = parser.parse_args(argv)
     client = DiagClient(args.base)
 
@@ -613,6 +625,56 @@ def main(argv: list[str] | None = None) -> None:
                     indent=2,
                 )
             )
+        elif args.cmd == "vision-status":
+            print(json.dumps(client._get("/v1/vision/status"), indent=2))
+        elif args.cmd == "vision-capture-active":
+            print(
+                json.dumps(
+                    client._post(
+                        "/v1/vision/inspect",
+                        {"purpose": "capture active window", "include_uia": False},
+                    ),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "vision-inspect-active":
+            print(
+                json.dumps(
+                    client._post(
+                        "/v1/vision/inspect",
+                        {
+                            "purpose": args.purpose,
+                            "release_to_ai": bool(args.release_to_ai),
+                        },
+                    ),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "vision-inspect-window":
+            print(
+                json.dumps(
+                    client._post(
+                        "/v1/vision/inspect",
+                        {
+                            "purpose": args.purpose,
+                            "window_id": args.window_id,
+                            "release_to_ai": bool(args.release_to_ai),
+                        },
+                    ),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "vision-models":
+            st = client._get("/v1/vision/status")
+            models = st.get("models") or []
+            print("Model | Image transport | Vision capability")
+            print("--- | --- | ---")
+            for row in models:
+                print(
+                    f"{row.get('model_id', '?')} | {row.get('image_transport', 'ndjson_base64')} | {row.get('vision_capability', 'UNKNOWN')}"
+                )
+        elif args.cmd == "vision-save-test-capture":
+            print(json.dumps(client._post("/v1/vision/dev/save-test-capture", {}), indent=2))
     except httpx.HTTPError as exc:
         print(json.dumps({"error": "http_error", "message": str(exc)}), file=sys.stderr)
         raise SystemExit(1) from exc

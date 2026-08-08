@@ -150,6 +150,28 @@ WEB_RESEARCHER = AgentProfile(
     timeout_policy=TimeoutPolicy(),
 )
 
+VISUAL_OBSERVER = AgentProfile(
+    profile_id="visual-observer",
+    display_name="Visual Observer",
+    purpose="Reason over brokered VisualContextPack evidence only; no direct capture or shell",
+    workspace_relpath="data/runtime/workspaces/visual-observer",
+    model_policy=ModelSelection(
+        mode=ModelSelectionMode.AUTO,
+        model_id="composer-2.5",
+        optimize_for=OptimizeFor.BALANCED,
+    ),
+    tool_allowlist=["mcp"],
+    tool_denylist=["shell", "task", "webSearch", "webFetch"],
+    allow_subagents=False,
+    allow_network=False,
+    allow_shell=False,
+    allow_file_read=False,
+    allow_file_write=False,
+    max_tool_calls=3,
+    max_turns=6,
+    timeout_policy=TimeoutPolicy(),
+)
+
 
 def all_profiles() -> dict[str, AgentProfile]:
     return {
@@ -159,6 +181,7 @@ def all_profiles() -> dict[str, AgentProfile]:
         DEVELOPER_IMPLEMENTER.profile_id: DEVELOPER_IMPLEMENTER,
         DEVELOPER_REVIEWER.profile_id: DEVELOPER_REVIEWER,
         WEB_RESEARCHER.profile_id: WEB_RESEARCHER,
+        VISUAL_OBSERVER.profile_id: VISUAL_OBSERVER,
     }
 
 

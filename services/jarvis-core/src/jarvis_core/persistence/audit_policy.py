@@ -140,6 +140,19 @@ AUDIT_EVENT_ALLOWLIST = frozenset(
         "browser.context.created",
         "browser.download.quarantined",
         "browser.session.closed",
+        "vision.capture.requested",
+        "vision.capture.started",
+        "vision.capture.completed",
+        "vision.capture.denied",
+        "vision.capture.disposed",
+        "vision.context.created",
+        "vision.context.released",
+        "vision.analysis.started",
+        "vision.analysis.completed",
+        "vision.analysis.failed",
+        "vision.grounding.completed",
+        "vision.grounding.failed",
+        "vision.capability.recorded",
     }
 )
 
@@ -201,6 +214,15 @@ DROP_KEYS = frozenset(
         "download_bytes",
         "search_results",
         "blocks",
+        "image",
+        "image_bytes",
+        "data_base64",
+        "pixels",
+        "frame",
+        "screenshot",
+        "uia_summary",
+        "observations",
+        "summary",
     }
 )
 

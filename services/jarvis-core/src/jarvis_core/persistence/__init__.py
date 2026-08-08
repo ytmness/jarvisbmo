@@ -591,6 +591,128 @@ class Database:
         )
         self._conn.commit()
 
+    def record_vision_capture(self, capture_dict: dict[str, Any]) -> None:
+        """Insert capture metadata (no image bytes)."""
+        self._conn.execute(
+            """
+            INSERT INTO vision_captures(
+              capture_id, session_id, request_id, window_id, application_id, image_hash,
+              width, height, byte_count, backend_id, degraded, latency_ms, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(capture_id) DO UPDATE SET
+              session_id=excluded.session_id,
+              request_id=excluded.request_id,
+              window_id=excluded.window_id,
+              application_id=excluded.application_id,
+              image_hash=excluded.image_hash,
+              width=excluded.width,
+              height=excluded.height,
+              byte_count=excluded.byte_count,
+              backend_id=excluded.backend_id,
+              degraded=excluded.degraded,
+              latency_ms=excluded.latency_ms,
+              status=excluded.status
+            """,
+            (
+                capture_dict["capture_id"],
+                capture_dict.get("session_id"),
+                capture_dict.get("request_id"),
+                capture_dict.get("window_id"),
+                capture_dict.get("application_id"),
+                capture_dict.get("image_hash"),
+                int(capture_dict.get("width") or 0),
+                int(capture_dict.get("height") or 0),
+                int(capture_dict.get("byte_count") or 0),
+                capture_dict.get("backend_id"),
+                1 if capture_dict.get("degraded") else 0,
+                float(capture_dict.get("latency_ms") or 0),
+                capture_dict.get("status") or "completed",
+                capture_dict.get("created_at") or utc_now_iso(),
+            ),
+        )
+        self._conn.commit()
+
+    def get_vision_capture(self, capture_id: str) -> dict[str, Any] | None:
+        row = self._conn.execute(
+            "SELECT * FROM vision_captures WHERE capture_id = ?",
+            (capture_id,),
+        ).fetchone()
+        return dict(row) if row else None
+
+    def record_vision_context_pack(self, pack_dict: dict[str, Any]) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO vision_context_packs(
+              context_pack_id, capture_id, session_id, request_id, release_to_ai,
+              image_hash, redaction_count, created_at, expires_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(context_pack_id) DO UPDATE SET
+              capture_id=excluded.capture_id,
+              session_id=excluded.session_id,
+              request_id=excluded.request_id,
+              release_to_ai=excluded.release_to_ai,
+              image_hash=excluded.image_hash,
+              redaction_count=excluded.redaction_count,
+              expires_at=excluded.expires_at
+            """,
+            (
+                pack_dict["context_pack_id"],
+                pack_dict.get("capture_id"),
+                pack_dict.get("session_id"),
+                pack_dict.get("request_id"),
+                1 if pack_dict.get("release_to_ai") else 0,
+                pack_dict.get("image_hash"),
+                int(pack_dict.get("redaction_count") or 0),
+                pack_dict.get("created_at") or utc_now_iso(),
+                pack_dict.get("expires_at"),
+            ),
+        )
+        self._conn.commit()
+
+    def record_vision_analysis(self, analysis_dict: dict[str, Any]) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO vision_analyses(
+              observation_id, context_pack_id, capture_id, session_id, model_id, status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(observation_id) DO UPDATE SET
+              context_pack_id=excluded.context_pack_id,
+              capture_id=excluded.capture_id,
+              session_id=excluded.session_id,
+              model_id=excluded.model_id,
+              status=excluded.status
+            """,
+            (
+                analysis_dict["observation_id"],
+                analysis_dict.get("context_pack_id"),
+                analysis_dict.get("capture_id"),
+                analysis_dict.get("session_id"),
+                analysis_dict.get("model_id"),
+                analysis_dict.get("status") or "completed",
+                analysis_dict.get("created_at") or utc_now_iso(),
+            ),
+        )
+        self._conn.commit()
+
+    def record_vision_capability(self, capability_dict: dict[str, Any]) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO vision_capabilities(
+              model_id, provider, status, sdk_version, probe_version, verified_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                capability_dict["model_id"],
+                capability_dict.get("provider") or "cursor",
+                capability_dict.get("status") or "UNKNOWN",
+                capability_dict.get("sdk_version"),
+                capability_dict.get("probe_version"),
+                capability_dict.get("verified_at"),
+                capability_dict.get("created_at") or utc_now_iso(),
+            ),
+        )
+        self._conn.commit()
+
 
 class AuditSink:
     def __init__(self, db: Database, redact) -> None:

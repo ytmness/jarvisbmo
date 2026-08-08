@@ -75,6 +75,7 @@ class AiOrchestrator:
         context_pack: Any | None = None,
         graph_context_pack: Any | None = None,
         web_context_pack: Any | None = None,
+        visual_context_pack: Any | None = None,
         project_id: str | None = None,
         code_graph: Any | None = None,
     ) -> dict[str, Any]:
@@ -131,7 +132,7 @@ class AiOrchestrator:
         queue = self.adapter.subscribe_execution(execution_id)
 
         composed = self._compose_prompt(
-            prompt, context_pack, graph_context_pack, web_context_pack
+            prompt, context_pack, graph_context_pack, web_context_pack, visual_context_pack
         )
         await self.adapter.send(
             {
@@ -148,15 +149,17 @@ class AiOrchestrator:
             }
         )
 
-        await self.adapter.send(
-            {
-                "type": "run.send",
-                "execution_id": execution_id,
-                "prompt": composed,
-                "timeout_ms": profile.timeout_policy.run_timeout_ms,
-                "first_token_timeout_ms": profile.timeout_policy.first_token_timeout_ms,
-            }
-        )
+        run_payload: dict[str, Any] = {
+            "type": "run.send",
+            "execution_id": execution_id,
+            "prompt": composed,
+            "timeout_ms": profile.timeout_policy.run_timeout_ms,
+            "first_token_timeout_ms": profile.timeout_policy.first_token_timeout_ms,
+        }
+        images = self._visual_images_for_adapter(visual_context_pack)
+        if images:
+            run_payload["images"] = images
+        await self.adapter.send(run_payload)
 
         final_status = "completed"
         try:
@@ -321,6 +324,7 @@ class AiOrchestrator:
         context_pack: Any | None = None,
         graph_context_pack: Any | None = None,
         web_context_pack: Any | None = None,
+        visual_context_pack: Any | None = None,
     ) -> str:
         parts = [prompt]
         if context_pack is not None:
@@ -356,7 +360,41 @@ class AiOrchestrator:
             )
             if wpack.snippets:
                 parts.append(WebContextBuilder.format_untrusted_block(wpack))
+        if visual_context_pack is not None:
+            from jarvis_core.vision.context import VisualContextBuilder
+            from jarvis_vision_contracts.models import VisualContextPack
+
+            vpack = (
+                visual_context_pack
+                if isinstance(visual_context_pack, VisualContextPack)
+                else VisualContextPack.model_validate(visual_context_pack)
+            )
+            block = VisualContextBuilder.format_untrusted_block(vpack)
+            if block:
+                parts.append(block)
         return "\n\n".join(parts)
+
+    @staticmethod
+    def _visual_images_for_adapter(visual_context_pack: Any | None) -> list[dict[str, Any]]:
+        if visual_context_pack is None:
+            return []
+        from jarvis_vision_contracts.models import VisualContextPack
+
+        vpack = (
+            visual_context_pack
+            if isinstance(visual_context_pack, VisualContextPack)
+            else VisualContextPack.model_validate(visual_context_pack)
+        )
+        if vpack.image is None or not vpack.image.data_base64:
+            return []
+        return [
+            {
+                "data": vpack.image.data_base64,
+                "mime_type": vpack.image.mime_type,
+                "width": vpack.image.width,
+                "height": vpack.image.height,
+            }
+        ]
 
     async def cancel(self, execution_id: str) -> dict[str, Any]:
         await self.adapter.send({"type": "run.cancel", "execution_id": execution_id})

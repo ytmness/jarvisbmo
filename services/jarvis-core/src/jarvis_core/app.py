@@ -97,6 +97,7 @@ class AppContext:
     code_graph: Any | None = None
     developer: Any | None = None
     browser: Any | None = None
+    vision: Any | None = None
 
     @classmethod
     def create(cls, root: Path | None = None, config: JarvisRuntimeConfig | None = None) -> AppContext:
@@ -132,6 +133,7 @@ class AppContext:
             root, bus, db, code_graph=code_graph_service
         )
         browser_service, browser_registry = cls._build_browser(root, bus, db)
+        vision_service, vision_registry = cls._build_vision(root, bus, db, windows_service)
 
         from jarvis_core.windows_control.tools import merge_registries
 
@@ -142,6 +144,7 @@ class AppContext:
             graph_registry,
             developer_registry,
             browser_registry,
+            vision_registry,
         )
 
         ctx = cls(
@@ -161,6 +164,7 @@ class AppContext:
             code_graph=code_graph_service,
             developer=developer_service,
             browser=browser_service,
+            vision=vision_service,
         )
         ctx.ai = ctx._build_ai()
         return ctx
@@ -420,6 +424,144 @@ class AppContext:
         )
         holder["service"] = service
         tools = build_browser_registry(service)
+        return service, tools
+
+    @staticmethod
+    def _build_vision(
+        root: Path,
+        bus: InMemoryEventBus,
+        db: Database,
+        windows_service: Any,
+    ) -> tuple[Any, Any]:
+        from jarvis_contracts.models import EventEnvelope as Evt
+        from jarvis_core.vision.provider import FakeVisionProvider
+        from jarvis_core.vision.service import PerceptionService
+        from jarvis_core.vision.tools import build_vision_registry
+        from jarvis_vision import build_vision_stack
+        from jarvis_vision_contracts.errors import VisionError
+
+        windows_mode = os.environ.get("JARVIS_WINDOWS_MODE", "").lower()
+        if not windows_mode:
+            windows_mode = "fake" if os.environ.get("PYTEST_CURRENT_TEST") else "real"
+
+        mode = os.environ.get("JARVIS_VISION_MODE", "").lower()
+        if not mode:
+            if os.environ.get("PYTEST_CURRENT_TEST") or windows_mode == "fake":
+                mode = "fake"
+            else:
+                mode = "auto"
+
+        capture_resolver: Any
+        if mode == "fake":
+            capture_resolver = build_vision_stack(mode="fake")
+        else:
+            stack_mode = mode if mode in {"wgc", "printwindow", "auto"} else "auto"
+            try:
+                capture_resolver = build_vision_stack(mode=stack_mode)
+            except VisionError:
+                capture_resolver = build_vision_stack(mode="fake")
+                mode = "fake"
+
+        vision_provider = FakeVisionProvider() if mode == "fake" else None
+        holder: dict[str, Any] = {}
+
+        async def emit(event_type: str, payload: dict[str, Any]) -> None:
+            await bus.publish(
+                Evt(
+                    event_type=event_type,
+                    session_id=payload.get("jarvis_session_id") or payload.get("session_id"),
+                    source="core",
+                    payload=payload,
+                )
+            )
+            if event_type == "vision.capture.completed":
+                capture_id = payload.get("capture_id")
+                if capture_id:
+                    db.record_vision_capture(
+                        {
+                            "capture_id": capture_id,
+                            "session_id": payload.get("session_id"),
+                            "request_id": payload.get("request_id"),
+                            "window_id": payload.get("window_id"),
+                            "application_id": payload.get("application_id"),
+                            "image_hash": payload.get("image_hash"),
+                            "width": payload.get("width"),
+                            "height": payload.get("height"),
+                            "byte_count": payload.get("byte_count"),
+                            "backend_id": payload.get("backend_id"),
+                            "degraded": payload.get("degraded"),
+                            "latency_ms": payload.get("latency_ms"),
+                            "status": "no_change" if payload.get("no_change") else "completed",
+                            "created_at": utc_now_iso_safe(),
+                        }
+                    )
+            elif event_type == "vision.context.created":
+                cpid = payload.get("context_pack_id")
+                if cpid:
+                    db.record_vision_context_pack(
+                        {
+                            "context_pack_id": cpid,
+                            "capture_id": payload.get("capture_id"),
+                            "session_id": payload.get("session_id"),
+                            "request_id": payload.get("request_id"),
+                            "release_to_ai": payload.get("release_to_ai"),
+                            "image_hash": payload.get("image_hash"),
+                            "redaction_count": payload.get("redaction_count") or 0,
+                        }
+                    )
+            elif event_type == "vision.context.released":
+                model_id = payload.get("model_id")
+                if model_id:
+                    svc: PerceptionService | None = holder.get("service")
+                    if svc is not None:
+                        cap = svc.capabilities.get(str(model_id))
+                        db.record_vision_capability(
+                            {
+                                "model_id": cap.model_id,
+                                "provider": cap.provider,
+                                "status": cap.status.value,
+                                "sdk_version": cap.sdk_version,
+                                "probe_version": cap.probe_version,
+                                "verified_at": cap.verified_at.isoformat()
+                                if hasattr(cap.verified_at, "isoformat")
+                                else cap.verified_at,
+                            }
+                        )
+                        await bus.publish(
+                            Evt(
+                                event_type="vision.capability.recorded",
+                                session_id=payload.get("session_id"),
+                                source="core",
+                                payload={
+                                    "model_id": cap.model_id,
+                                    "status": cap.status.value,
+                                },
+                            )
+                        )
+            elif event_type == "vision.analysis.completed":
+                oid = payload.get("observation_id")
+                if oid:
+                    db.record_vision_analysis(
+                        {
+                            "observation_id": oid,
+                            "context_pack_id": payload.get("context_pack_id"),
+                            "capture_id": payload.get("capture_id"),
+                            "session_id": payload.get("session_id"),
+                            "model_id": payload.get("model_id"),
+                            "status": "completed",
+                        }
+                    )
+
+        service = PerceptionService(
+            windows_backend=windows_service.backend,
+            capture_backend=capture_resolver.backend,
+            bus=bus,
+            emit=emit,
+            repo_root=root,
+            vision_provider=vision_provider,
+        )
+        holder["service"] = service
+        tools = build_vision_registry(service)
         return service, tools
 
 
