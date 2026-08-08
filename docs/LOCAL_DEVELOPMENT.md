@@ -70,7 +70,7 @@ Suite hardware (manual): `pytest tests/hardware -m hardware`.
 
 ## Audio (Fase 2)
 
-Ver `AUDIO_ARCHITECTURE.md`. Variables: `JARVIS_AUDIO_MODE=fake|hardware`, `JARVIS_WHISPER_MODEL`.
+Ver `AUDIO_ARCHITECTURE.md` y `CONVERSATIONAL_UX.md`. Variables: `JARVIS_AUDIO_MODE=fake|hardware`, `JARVIS_WHISPER_MODEL`, `JARVIS_VOICE_DEBUG=1` (devuelve transcripción y respuesta en el cuerpo HTTP para depurar; nunca se persiste), `JARVIS_WAKE_MODE=push_to_talk|fake`, `JARVIS_TTS_STREAM=1` (TTS incremental por oraciones), `JARVIS_CONVERSATION_IDLE_MS`. Arranque integrado: `scripts/run-integrated.ps1`. Diagnóstico UX: `jarvis-diag voice-trace`, `jarvis-diag capability-matrix`.
 
 ## Cursor SDK (Fase 3)
 
@@ -227,6 +227,34 @@ $env:JARVIS_WHISPER_MODEL="small"
 ```
 
 Ver [AUDIO_ARCHITECTURE.md](AUDIO_ARCHITECTURE.md) y [LOCAL_MODELS.md](LOCAL_MODELS.md).
+
+## Conversation Runtime / Interactive (Fase 10)
+
+Arranque integrado (modos reales cuando el entorno lo permite):
+
+```powershell
+.\scripts\run-integrated.ps1
+# entry prevista: jarvis-interactive (mismo contrato de modos + advertencia de fakes)
+```
+
+Timeouts de conversación (`ConversationSession`):
+
+| Variable de entorno | Campo | Default |
+|---|---|---|
+| `JARVIS_CONVERSATION_FOLLOWUP_TIMEOUT_SECONDS` | `conversation_followup_timeout_seconds` | 45 |
+| `JARVIS_CONVERSATION_IDLE_SLEEP_SECONDS` | `conversation_idle_sleep_seconds` | 90 |
+
+Wake: `JARVIS_WAKE_MODE=push_to_talk` (default). Diagnóstico:
+
+```powershell
+.\.venv\Scripts\jarvis-diag.exe capability-matrix
+.\.venv\Scripts\jarvis-diag.exe voice-trace
+.\.venv\Scripts\jarvis-diag.exe audio-ptt
+```
+
+Si hay backends `fake`/`simulated`, el runtime emite `INTERACTIVE_RUNTIME_HAS_FAKE_BACKENDS`. Marker Cursor real de conversación (`conversation_cursor_real`) permanece diferido hasta rotación de credencial.
+
+Ver [INTERACTIVE_RUNTIME.md](INTERACTIVE_RUNTIME.md), [CONVERSATIONAL_UX_TESTING.md](CONVERSATIONAL_UX_TESTING.md), [PHASE_10_IMPLEMENTATION.md](PHASE_10_IMPLEMENTATION.md).
 
 ## Datos locales
 

@@ -431,6 +431,19 @@ Modo: SQLite + WAL. Una escritura dominante (core). Sin servidor externo en Fase
 - Tool de catálogo: `vision.inspect` (L1). Pixels efímeros; SQLite solo metadatos (`0009_vision_metadata.sql`); sin OCR, streaming ni Computer Use.
 - Documentación: `VISION_ARCHITECTURE.md`, `PHASE_9_IMPLEMENTATION.md`, `VISUAL_CONTEXT_PACK.md`, `SCREEN_CAPTURE_POLICY.md`, ADR-0079–0092.
 
+### 15.8 Conversation Runtime (Fase 10)
+
+- Capa de experiencia sobre los planos F1–F9: `ConversationStateMachine` (ortogonal a `AssistantState` del broker).
+- Flujo canónico: Audio → `ConversationSession` → `IntentRouter` → fast path determinista **o** AI orchestration → Policy/Broker → planos existentes.
+- Fast path **nunca** salta PolicyEngine / ToolBroker / manifests / ActionVerifier / audit.
+- Wake: abstracción `WakeWordBackend` con default `PushToTalkWakeBackend`; slot `CommercialLocalWakeWordBackend` solo con manifest `commercial_use_verified=true`. Sin openWakeWord NonCommercial / sin `hey_jarvis` / sin Whisper continuo como wake.
+- Contexto selectivo vía `AiRequestContextBuilder` + `ToolCapabilityContextBuilder` (catálogo vivo, sin risk levels manipulables).
+- Persona (`JarvisPersona`) y `ResponseStylePolicy` pertenecen a jarvis-core, no al modelo.
+- TTS por oraciones (`SpeechResponsePipeline` / `TtsQueue`); barge-in por intención (`InterruptionIntentDetector`), no VAD crudo.
+- Latencia de producto en `LatencyTrace` → `audio_metrics` + `conversation_turns` (migración `0010`).
+- Runner: `jarvis-interactive`; diagnóstico: `jarvis-diag conversation-*` / `runtime-status`.
+- Documentación: `CONVERSATION_RUNTIME.md`, `PHASE_10_IMPLEMENTATION.md`, `INTENT_ROUTER.md`, `FAST_PATH.md`, ADR-0095–0110.
+
 ---
 
 ## 16. Layout del monorepo (objetivo)

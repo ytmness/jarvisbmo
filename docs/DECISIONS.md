@@ -468,3 +468,166 @@
 8. Ambiguous probe → `PROBE_INCONCLUSIVE` (blocks release).
 9. Cache keyed by `provider|model_id|sdk_version|probe_version`.
 10. AI image release requires `VERIFIED_SUPPORTED` — `ASSUMED` YAML override does not gate release.
+
+## ADR-0093 — Full spoken answers, tolerant VAD close, real barge-in
+
+**Contexto:** en la primera prueba de voz real el TTS nunca era audible, las respuestas largas se sustituían por una frase de relleno y el turno del usuario se cerraba a los 700 ms de pausa.
+
+**Decisión:**
+
+1. `SpeechPort` SAPI espera con `WaitUntilDone` en intervalos de 50 ms; leer `Status.RunningState` inmediatamente después de `Speak` no es fiable y truncaba el audio.
+2. `SpeechResult.duration_ms` refleja la duración real de reproducción.
+3. `AgentProfile.tts_max_chars` admite `0` = sin límite y es el nuevo default: la respuesta se lee completa.
+4. `truncated_for_tts` solo es `true` cuando un perfil fija un cap explícito distinto de `0`.
+5. `VadConfig.silence_to_end_ms` sube de 700 ms a 1500 ms para tolerar pausas naturales en español.
+6. Barge-in real: durante el TTS el pipeline reabre la captura y corta la voz al detectar habla; emite `audio.barge_in.detected`.
+7. El VAD de barge-in usa umbral más estricto (`start_threshold + 0.35`, `min_speech_ms ≥ 400`) para no auto-disparar con el audio del altavoz.
+8. `half_duplex` sigue aplicando al bucle de captura del turno; barge-in solo actúa durante `SPEAKING`.
+9. `JARVIS_VOICE_DEBUG=1` devuelve transcripción y respuesta en el cuerpo HTTP para depuración local; nunca se emite como evento ni se persiste en SQLite.
+
+## ADR-0094 — Identidad hablada de Jarvis y texto speakable
+
+**Contexto:** en voz real el perfil `general-assistant` se describía como Cursor genérico (shell, commits, editar archivos) y leía markdown/tablas en voz alta, lo que sonaba robótico y mentía sobre capacidades.
+
+**Decisión:**
+
+1. `AgentProfile.instructions` es opcional; solo `general-assistant` lo redefine por defecto.
+2. El orquestador antepone `instructions` al prompt del usuario en `_compose_prompt`.
+3. Las instrucciones fijan identidad Jarvis, límites reales (sin shell/UI/visión en ese perfil) y estilo hablado: 2–5 frases, sin markdown.
+4. `for_speech()` en `jarvis_audio_contracts.speakable` limpia markdown, tablas, URLs y marcadores antes del TTS.
+5. Se aplica en el orquestador (`speak_text`) y de nuevo en el pipeline de audio como red de seguridad.
+6. `SpeechRequest.rate` default pasa a `+1` (más fluido, no más lento) y `max_length` a 20_000 para alinearlo con respuestas habladas largas si el usuario las pide.
+7. No se añade otro proveedor de TTS en el MVP; Sabina SAPI sigue siendo local y gratuita. Mejorar naturalidad más allá de ritmo/texto queda fuera de alcance hasta un ADR de voz neuronal local.
+
+## ADR-0095 — Barge-in anti-eco y memoria corta de sesión en RAM
+
+**Contexto:** en conversación de voz real cada turno cortaba TTS con `barge_in=true` (eco Sabina → HyperX) y el modelo negaba recordar el turno previo porque cada `ask` creaba/destruía un agente sin historial.
+
+**Decisión:**
+
+1. Barge-in espera `barge_in_grace_ms` (default 1500) antes de abrir el micrófono durante TTS.
+2. Barge-in exige energía RMS mínima (`barge_in_min_energy`, default 0.085) además del VAD más estricto (`start_threshold + 0.45`, `min_speech_ms ≥ 700`).
+3. `AiOrchestrator.session_turns` guarda hasta 16 turnos (user/assistant) por `session_id` solo en RAM.
+4. `_compose_prompt` inyecta ese bloque como memoria corta; no se emite en eventos ni se escribe en SQLite.
+5. Al terminar un run completed, se recuerda el prompt del usuario y `response_text` (texto modelo, no solo speakable).
+6. Instrucciones de `general-assistant` indican que sí puede usar esa conversación reciente.
+7. Barge-in pasa a modo **palabra clave**: durante el TTS se captura y se transcribe el habla del usuario; solo frases como `detente`, `para`, `basta`, `deja de hablar` cortan la voz. El habla genérica (incluido eco de Sabina) no cancela.
+
+## ADR-0096 — Wake Word Licensing Policy
+
+**Contexto:** Se necesita detección de wake word local/offline para dejar Jarvis en reposo sin consumo de IA. openWakeWord y modelos pretrained populares tienen licencias distintas; mezclar código permisivo con pesos NonCommercial rompería la política comercial de ArchStack LLC.
+
+**Decisión:**
+
+1. El código de openWakeWord es Apache-2.0 y puede evaluarse como implementación de referencia.
+2. Los modelos pretrained publicados con el ecosistema openWakeWord son CC-BY-NC-SA-4.0.
+3. Esos modelos pretrained **no** se usarán en producción de Jarvis.
+4. El asset `hey_jarvis` está **explícitamente prohibido** (por nombre y por licencia NonCommercial).
+5. Todo modelo custom exige auditoría de procedencia y licencia vía `WakeWordModelManifest` (framework, backbone, datasets, voces sintéticas, licencias, hash, provenance).
+6. En producción solo pueden cargarse assets con `commercial_use_verified=true`. Ningún asset `unknown` o NonCommercial es cargable.
+7. Push-to-talk (`PushToTalkWakeBackend`) permanece como fallback / default temporal hasta existir un modelo local con licencia limpia.
+8. La detección de wake sigue siendo local y offline. Queda **prohibido** un workaround de Whisper continuo escuchando/transcribiendo de forma permanente.
+
+**Consecuencia:** `LocalWakeWordBackend` aplica el gate de manifiesto; tests de seguridad deben verificar que modelos NC/unknown y `hey_jarvis` no cargan. La capa `WakeWordBackend` permite sustituir el backend sin cambiar el ciclo de vida conversacional.
+
+## ADR-0097 — TTS Licensing Boundary
+
+**Contexto:** Se evaluó Piper / piper1-gpl como candidato a TTS neuronal local. El producto necesita una frontera clara entre evaluación externa, dependencia de producto y licencia de motor vs. voz.
+
+**Decisión:**
+
+1. El repositorio original de Piper está archivado.
+2. El fork mantenido `piper1-gpl` está bajo GPL-3.0.
+3. Piper / piper1-gpl **no** se integra como dependencia de producto (ni código ni binarios en el árbol de runtime). Se registra como evaluación externa `license_incompatible_for_current_product_policy`.
+4. La licencia del motor TTS y la de cada voz se evalúan de forma independiente mediante `VoiceAssetManifest`.
+5. SAPI (Windows `SAPI.SpVoice` / Sabina u otras voces del sistema) permanece como backend provisional de producción.
+6. Un TTS neuronal solo entra si **motor y voz** tienen licencias permisivas compatibles con el producto (ambas verificadas).
+7. `SpeechPort` / `TtsBackend` evitan el lock-in: la identidad hablada (`VoicePersona`) y el formateo (`SpeechFormatter`) no dependen del motor concreto.
+8. Antes de reemplazar el motor, se prioriza UX: streaming por oraciones, chunking, cola cancelable (`TtsQueue`) y latencia `speech_end → first_audio`.
+
+**Consecuencia:** Mejoras inmediatas de naturalidad se hacen sobre SAPI + pipeline; un cambio de motor futuro no reescribe personalidad ni políticas.
+
+## ADR-0098 — Conversation Runtime state machine
+
+**Contexto:** `AssistantState` cubre autorización/ejecución de tools, no el ciclo de voz multi-turno.
+
+**Decisión:**
+
+1. Introducir `ConversationStateMachine` ortogonal (`DORMANT`, `AWAKE`, `LISTENING`, `TRANSCRIBING`, `ROUTING`, `THINKING`, `EXECUTING`, `SPEAKING`, `WAITING_FOLLOWUP`, `SLEEPING`, `CANCELLED`, `ERROR`).
+2. `ConversationSession` gestiona follow-up/idle y wake backend sin reemplazar el broker SM.
+3. `DORMANT` implica reposo real: sin Cursor, sin Whisper continuo, sin builds Browser/Graphify/memory/TTS en bucle.
+4. Timeouts: `conversation_followup_timeout_seconds` / `conversation_idle_sleep_seconds` (env `JARVIS_CONVERSATION_*`).
+
+**Consecuencia:** UX conversacional documentada en `CONVERSATION_RUNTIME.md`; producto puede hablar de `CONVERSATION_ACTIVE` como agregación de follow-up.
+
+## ADR-0099 — IntentRouter before LLM
+
+**Decisión:** Toda utterance pasa por `IntentRouter` **antes** de Cursor. Emite `IntentDecision` tipado (`IntentCategory`, confidence, route, tool_id, needs_ai, style_class). Ambiguo/vacío → `route=cursor`.
+
+**Consecuencia:** Ahorro de latencia/coste; reglas deterministas centralizadas en Core.
+
+## ADR-0100 — Deterministic fast path still passes Policy/Broker
+
+**Decisión:** `route=fast_path` construye `ToolRequest` y ejecuta vía **PolicyEngine + ToolBroker**. Omitir Cursor no omite autorización, manifests ni receipts.
+
+**Consecuencia:** F10-02; amenazamodel #1/#15.
+
+## ADR-0101 — ToolCapabilityContext from registry
+
+**Decisión:** El catálogo dinámico hacia Cursor proviene de `CapabilityRegistry` / tool registry live (`ToolCapabilityContextBuilder`), no de un segundo inventario hardcodeado. Solo tools implementadas+enabled; diagnostics y developer filtrados por perfil.
+
+**Consecuencia:** El modelo propone `tool_id` exactos; risk no es manipulable en el prompt de capacidades.
+
+## ADR-0102 — Selective memory/context planes
+
+**Decisión:** Inyectar `ContextPack` / `WebContextPack` / `GraphContextPack` / `VisualContextPack` solo cuando el intent/ruteo lo requiere. No construir planos “por si acaso” en cada turno; en `DORMANT` no construir.
+
+**Consecuencia:** Menor superficie y latencia; memoria corta de chat sigue en RAM (ADR-0095).
+
+## ADR-0103 — Persona belongs to Jarvis
+
+**Decisión:** `JarvisPersona` (+ `VoicePersona`) vive en Core/`config/persona/`. Cambiar modelo Cursor o voz SAPI no reinicia identidad. Instrucciones prohíben negar control Windows genérico cuando hay tools registradas.
+
+**Consecuencia:** Consistencia multi-perfil; ver `JARVIS_PERSONA.md`.
+
+## ADR-0104 — ResponseStylePolicy
+
+**Decisión:** `ResponseStylePolicy` mapea clase de estilo (`COMMAND`…`CONVERSATION`) a `TERSE`/`NORMAL`/`DETAILED`, acks y `prompt_hint` hablables.
+
+**Consecuencia:** Comandos suenan cortos; research/dev pueden ser detallados sin markdown hablado.
+
+## ADR-0105 — Model routing by task
+
+**Decisión:** `ModelRouter` elige perfil por `IntentDecision` (`conversation-fast`, `web-researcher`, `visual-observer`, `developer-assistant`, …). Fast path no requiere modelo. Catálogo de modelos del proveedor; sin hardcode de ids fantasma.
+
+**Consecuencia:** Perfil `conversation-fast` optimiza velocidad en charla diaria.
+
+## ADR-0106 — Sentence-chunked TTS
+
+**Decisión:** Streaming a TTS por oraciones estables (`SpeechFormatter` + `TtsQueue`) sobre SAPI. Cancelación en cascada. Piper GPL fuera de producto (ADR-0097).
+
+**Consecuencia:** Mejora `speech_end → first_audio` sin cambio de motor.
+
+## ADR-0107 — Barge-in requires interruption intent
+
+**Decisión:** Durante `SPEAKING`, solo keywords/intent `INTERRUPT` cancelan TTS (más grace/energy/VAD estricto). Habla genérica o eco no cancela.
+
+**Consecuencia:** Extiende ADR-0095; ver `BARGE_IN.md`.
+
+## ADR-0108 — Latency as product requirement
+
+**Decisión:** Instrumentar obligatorariamente `LatencyTrace` con métrica primaria `speech_end_to_first_audio_ms`. Persistencia en `audio_metrics` / `voice.latency.recorded` sin prompts ni secretos. Fast path y chunking TTS existen para servir esta métrica.
+
+**Consecuencia:** Criterio F10-03; `jarvis-diag voice-trace`.
+
+## ADR-0109 — Interactive runtime warns about fake backends
+
+**Decisión:** Sesiones integradas (`run-integrated.ps1` / `jarvis-interactive`) deben emitir `INTERACTIVE_RUNTIME_HAS_FAKE_BACKENDS` si algún plano está en `fake`/`simulated`. No presentar fakes como capacidades reales.
+
+**Consecuencia:** Honestidad operativa en demos; ver `INTERACTIVE_RUNTIME.md`.
+
+## ADR-0110 — Capability status taxonomy
+
+**Decisión:** Unificar reporte `CapabilityStatus` (`SUPPORTED`, `NOT_IMPLEMENTED`, `REGISTERED_NOT_IMPLEMENTED`, `DEFERRED`, `POLICY_DENIED`, `APP_NOT_REGISTERED`, `ACTION_REQUIRES_CONFIRMATION`, `BACKEND_UNAVAILABLE`, `MODEL_CAPABILITY_UNKNOWN`, …). Tools F0 `file.search` / `file.open` / `task.run_registered` se marcan `DEFERRED` / not implemented en broker.
+
+**Consecuencia:** F10-08 — distinguir “no existe handler” de “política negó”.

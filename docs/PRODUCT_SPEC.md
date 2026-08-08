@@ -2,7 +2,8 @@
 
 **Estado:** Normativo (Fase 0)  
 **Propietario:** ArchStack LLC  
-**Última revisión:** 2026-08-06  
+**Última revisión:** 2026-08-08  
+
 **Audiencia:** ingeniería, diseño de producto y agentes que implementen Jarvis
 
 ---
@@ -251,6 +252,19 @@ Ver detalle operativo en [TOOL_CATALOG.md](TOOL_CATALOG.md). Resumen orientado a
 
 ---
 
+## 9.6 Conversation Runtime (Fase 10)
+
+El ciclo de voz multi-turno vive en el **Conversation Runtime** (máquina ortogonal a la autorización de tools):
+
+- Activación por push-to-talk por defecto (`WakeWordBackend`); wake local solo con licencia comercial verificada; sin Whisper continuo ni `hey_jarvis`/NonCommercial.
+- Tras STT, `IntentRouter` decide fast path (sin Cursor) o camino AI; **toda** mutación pasa PolicyEngine + ToolBroker.
+- Persona (`JarvisPersona`) y estilo (`ResponseStylePolicy`) pertenecen a Core; perfil `conversation-fast` para charla de baja latencia.
+- TTS SAPI por oraciones cancelables; barge-in solo con intención de interrupción (keywords).
+- Latencia percibida `speech_end → first_audio` es requisito de producto.
+- Errores de capacidad usan taxonomía explícita (`NOT_IMPLEMENTED` ≠ `POLICY_DENIED`).
+
+Detalle: [CONVERSATION_RUNTIME.md](CONVERSATION_RUNTIME.md), [CONVERSATIONAL_UX.md](CONVERSATIONAL_UX.md).
+
 ## 10. Estados de UX
 
 | Estado | Señal | Comportamiento |
@@ -346,7 +360,7 @@ No se instalan dependencias en Fase 0. Hechos verificados el 2026-08-06:
 1. Nombre comercial final vs. “Jarvis” (posible trademark).
 2. ¿Se empaquetará como instalador MSI/AppX o Portable ZIP en el MVP?
 3. Política exacta de retención de auditoría (30/90/365 días).
-4. ¿Wake-word (“Jarvis”) o push-to-talk + escucha continua opcional?
+4. ~~¿Wake-word (“Jarvis”) o push-to-talk + escucha continua opcional?~~ **Decidido (Fase 10 / ADR-0096):** push-to-talk es el default (`PushToTalkWakeBackend`) detrás de la abstracción `WakeWordBackend`; wake word local comercial-limpia más adelante; Whisper continuo como sustituto de wake **prohibido**; modelos pretrained openWakeWord NonCommercial (incl. `hey_jarvis`) **prohibidos** en producción.
 5. ¿Se permitirá un LLM local opcional (Ollama) más adelante sin romper “Cursor es el único pago”?
 
 ---
@@ -367,4 +381,6 @@ No se instalan dependencias en Fase 0. Hechos verificados el 2026-08-06:
 
 | Fecha | Cambio |
 |---|---|
+| 2026-08-08 | §9.6 Conversation Runtime (Fase 10) |
+| 2026-08-08 | Pregunta #4 wake-word marcada decidida (PTT default + WakeWordBackend; NC/Whisper continuo prohibidos) |
 | 2026-08-06 | Creación inicial Fase 0 |

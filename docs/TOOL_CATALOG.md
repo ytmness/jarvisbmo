@@ -56,10 +56,10 @@ Las **15 tools de producto** originales permanecen estables. Fase 4 **extiende**
 | 2 | `window.focus` | L1 | Auto | CanÃ³nica F0 |
 | 3 | `app.open` | L1 | Auto | CanÃ³nica F0 |
 | 4 | `app.close_safe` | L2 | Verbal | CanÃ³nica F0 |
-| 5 | `file.search` | L0 | Auto | CanÃ³nica F0 |
-| 6 | `file.open` | L1 | Auto | CanÃ³nica F0 |
+| 5 | `file.search` | L0 | Auto | Canónica F0 — **DEFERRED / REGISTERED_NOT_IMPLEMENTED** (Phase 10; no broker handler) |
+| 6 | `file.open` | L1 | Auto | Canónica F0 — **DEFERRED / REGISTERED_NOT_IMPLEMENTED** (Phase 10; no broker handler) |
 | 7 | `audio.volume.set` | L1 | Auto | CanÃ³nica F0 |
-| 8 | `task.run_registered` | L1/L2 | SegÃºn task | CanÃ³nica F0 |
+| 8 | `task.run_registered` | L1/L2 | SegÃºn task | Canónica F0 — **DEFERRED / REGISTERED_NOT_IMPLEMENTED** (Phase 10; no broker handler conversacional) |
 | 9 | `cursor.ask` | L0 | Auto | CanÃ³nica F0 |
 | 10 | `cursor.run.cancel` | L1 | Auto | CanÃ³nica F0 |
 | 11 | `obsidian.search` | L0 | Auto | CanÃ³nica F0 |
@@ -336,6 +336,8 @@ El enum inicial es ilustrativo; el registro real vive en config local, pero **nu
 
 ### 6.5 `file.search`
 
+**Estado:** **DEFERRED / REGISTERED_NOT_IMPLEMENTED** (Phase 10). Permanece en el catálogo canónico; `capability-matrix` reporta `DEFERRED` / `NOT_IMPLEMENTED` (no `POLICY_DENIED`). No eliminar este esquema. No hay handler en el broker conversacional.
+
 **DescripciÃ³n:** Busca archivos bajo roots allowlisted.
 **Risk:** L0
 
@@ -360,6 +362,8 @@ El enum inicial es ilustrativo; el registro real vive en config local, pero **nu
 ---
 
 ### 6.6 `file.open`
+
+**Estado:** **DEFERRED / REGISTERED_NOT_IMPLEMENTED** (Phase 10). Permanece en el catálogo canónico; `capability-matrix` reporta `DEFERRED` / `NOT_IMPLEMENTED` (no `POLICY_DENIED`). No eliminar este esquema. No hay handler en el broker conversacional.
 
 **DescripciÃ³n:** Abre un archivo con el handler del sistema o app registrada, solo si la ruta canÃ³nica estÃ¡ bajo root allowlisted.
 **Risk:** L1
@@ -515,6 +519,8 @@ Tools: `ui.invoke`, `ui.set_value`, `ui.select`, `ui.toggle`.
 ---
 
 ### 6.8 `task.run_registered`
+
+**Estado:** **DEFERRED / REGISTERED_NOT_IMPLEMENTED** (Phase 10). Permanece en el catálogo canónico; `capability-matrix` reporta `DEFERRED` / `NOT_IMPLEMENTED` (no `POLICY_DENIED`). No eliminar este esquema. No hay handler en el broker conversacional.
 
 **DescripciÃ³n:** Ejecuta una tarea PowerShell/proceso plantillada. El modelo solo elige `taskId` y parÃ¡metros tipados.
 **Risk:** L1 por defecto (L2 si el registro lo indica)

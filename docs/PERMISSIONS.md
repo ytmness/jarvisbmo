@@ -52,7 +52,6 @@ Todas las herramientas L0 y L1 del catálogo MVP, dentro de allowlists:
 
 - `window.list`
 - `window.active`
-- `file.search`
 - `obsidian.search`
 - `obsidian.note.propose`
 - `obsidian.note.read`
@@ -67,10 +66,11 @@ Todas las herramientas L0 y L1 del catálogo MVP, dentro de allowlists:
 - `audio.volume.get`
 - `app.open`
 - `window.focus`
-- `file.open`
 - `audio.volume.set` (dentro de caps)
-- `task.run_registered` (solo tasks marcadas L1)
 - `cursor.run.cancel`
+- `system.get_status`
+- `audio.stop`
+- Tools de catálogo F0 **diferidas** (no auto en conversación F10): `file.search`, `file.open`, `task.run_registered` → `DEFERRED` / `REGISTERED_NOT_IMPLEMENTED` en CapabilityRegistry (usar `obsidian.search` para vault)
 - Acciones UIA mutantes solo cuando `EffectiveRisk = L1` vía manifest revisado (`ui.invoke`/`ui.select`/`ui.toggle`/`ui.set_value` en fixtures inocuos)
 - `obsidian.note.open`
 

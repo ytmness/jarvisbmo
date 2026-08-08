@@ -2,7 +2,7 @@
 
 **Estado:** Normativo (Fase 0)  
 **Propietario:** ArchStack LLC  
-**Última revisión:** 2026-08-06
+**Última revisión:** 2026-08-08
 
 ---
 
@@ -281,6 +281,39 @@ Planes con límites; UAC en L4; visión no autoriza; recuperación ≥95 % de su
 
 ---
 
+## 8b. Fase 10 — Integration / Conversational UX
+
+**Estado:** **In progress (WIP)** — 2026-08-08  
+**Orden:** tras los planos implementados (Windows, Memory, Graph, Browser, Vision) y **antes** de ampliar autonomía o acciones visuales.
+
+### Objetivo
+
+Que Jarvis se sienta como un asistente personal integrado: catálogo real expuesto al modelo, ciclo de vida conversacional (`DORMANT`…`WAITING_FOLLOWUP`), latencia instrumentada, persona formal y errores de capacidad claros — sin relajar PolicyEngine, ToolBroker ni fronteras de seguridad.
+
+### Entregables
+
+| Entregable | Doc |
+|---|---|
+| Entry gate + implementación | [PHASE_10_ENTRY_GATE.md](PHASE_10_ENTRY_GATE.md), [PHASE_10_IMPLEMENTATION.md](PHASE_10_IMPLEMENTATION.md) |
+| Conversation Runtime / IntentRouter / Fast path | [CONVERSATION_RUNTIME.md](CONVERSATION_RUNTIME.md), [INTENT_ROUTER.md](INTENT_ROUTER.md), [FAST_PATH.md](FAST_PATH.md) |
+| Persona / estilo / TTS / barge-in / latencia | [JARVIS_PERSONA.md](JARVIS_PERSONA.md), [RESPONSE_STYLE_POLICY.md](RESPONSE_STYLE_POLICY.md), [TTS_STREAMING.md](TTS_STREAMING.md), [BARGE_IN.md](BARGE_IN.md), [VOICE_LATENCY.md](VOICE_LATENCY.md) |
+| Capabilities + interactive runtime | [CAPABILITY_REGISTRY.md](CAPABILITY_REGISTRY.md), [INTERACTIVE_RUNTIME.md](INTERACTIVE_RUNTIME.md) |
+| Testing / amenazas / cierre | [PHASE_10_TESTING.md](PHASE_10_TESTING.md), [THREAT_MODEL_PHASE_10.md](THREAT_MODEL_PHASE_10.md), [PHASE_10_CLOSE_REPORT.md](PHASE_10_CLOSE_REPORT.md) |
+
+### Etapas
+
+| Etapa | Resumen | Estado |
+|---|---|---|
+| **A** | Manifiesto de tools en prompt, `run-integrated.ps1`, memoria en voz, `LatencyTrace`, chunking/`TtsQueue`, `jarvis-diag voice-trace` | WIP |
+| **B** | Estados conversacionales, `ConversationSession`, `WakeWordBackend` (PTT default), `IntentRouter` (fast path vía broker), `JarvisPersona` / `conversation-fast`, streaming a TTS, anti-eco | WIP |
+| **C** | ADRs licencia + runtime (0095+), taxonomía `CapabilityStatus`, docs de fase, guion [CONVERSATIONAL_UX_TESTING.md](CONVERSATIONAL_UX_TESTING.md) | WIP |
+
+### Condición de salida
+
+Criterios §8g (`F10-01`…`F10-08`) en [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md). Producto: [CONVERSATIONAL_UX.md](CONVERSATIONAL_UX.md).
+
+---
+
 ## 9. Dependencias cruzadas
 
 ```mermaid
@@ -346,4 +379,6 @@ Ninguna fase posterior puede contradecir SECURITY_MODEL sin actualización expl�
 
 | Fecha | Cambio |
 |---|---|
+| 2026-08-08 | §8b Fase 10 marcada In progress; tabla de entregables y docs de dominio |
+| 2026-08-08 | §8b Fase 10 Integration / Conversational UX (Etapas A/B/C) |
 | 2026-08-06 | Creación inicial Fase 0 |

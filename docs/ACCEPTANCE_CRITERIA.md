@@ -2,7 +2,7 @@
 
 **Estado:** Normativo (Fase 0)
 **Propietario:** ArchStack LLC
-**Última revisión:** 2026-08-06
+**Última revisión:** 2026-08-08
 
 ---
 
@@ -123,7 +123,7 @@ Todos los F1-xx Pass (o Waive documentado no-security). F1-20…F1-30 no admiten
 | ID | Criterio |
 |---|---|
 | F2V-01 | PTT recorre IDLE→LISTENING→TRANSCRIBING→THINKING→SPEAKING→IDLE |
-| F2V-02 | Half-duplex: mic no alimenta pipeline durante TTS |
+| F2V-02 | Half-duplex en el bucle de captura del turno; durante TTS solo el monitor de barge-in escucha (ADR-0093) |
 | F2V-03 | Cancelación deja estado seguro (IDLE/CANCELLED→IDLE) |
 | F2V-04 | Confirmación verbal diagnóstica con gramática fija y TTL voz 30s |
 | F2V-05 | Cero persistencia de PCM/transcripción completa en SQLite |
@@ -162,7 +162,7 @@ Todos los F1-xx Pass (o Waive documentado no-security). F1-20…F1-30 no admiten
 | F3-04 | Streaming, cancelación idempotente y timeouts independientes |
 | F3-05 | Sin API key: `provider.unavailable` tipado; Voice/Whisper/TTS locales siguen |
 | F3-06 | Router Auto detectado; si ausente, fallback `composer-2.5` sin simular Router |
-| F3-07 | Thinking no se persiste ni se envía a TTS; `tts_max_chars` aplica |
+| F3-07 | Thinking no se persiste ni se envía a TTS; `tts_max_chars` aplica cuando el perfil fija un cap (`0` = sin límite, default desde ADR-0093) |
 | F3-08 | Migración `0003` sin prompts/responses; DROP_KEYS ampliado |
 | F3-09 | Marker `cursor_real` opt-in; suite default en simulated |
 | F3-10 | Graphify sin aristas SDK→Windows/audio/SQLite/policy bypass |
@@ -306,6 +306,25 @@ Definition of Done F9: F9-01…F9-19 + F9-21–F9-22 Pass; F9-20 Pass tras rotac
 
 ---
 
+## 8g. Fase 10 — Integration / Conversational UX
+
+| ID | Criterio | Estado |
+|---|---|---|
+| F10-01 | Manifiesto de herramientas registradas (registry + allowlist del perfil) se inyecta en el prompt del modelo | Pending |
+| F10-02 | Fast path de `IntentRouter` **no** omite `ToolBroker` ni `PolicyEngine` | Pending |
+| F10-03 | `speech_end_to_first_audio` (o span `speech_end` → `tts_first_audio`) se registra vía `LatencyTrace` / `audio_metrics` | Pending |
+| F10-04 | Frase de sueño por voz deja el asistente en `DORMANT` | Pending |
+| F10-05 | Modelos de wake word solo cargan con `commercial_use_verified=true` | Pending |
+| F10-06 | Asset `hey_jarvis` no es cargable (prohibido por nombre/licencia) | Pending |
+| F10-07 | SAPI permanece como backend TTS por defecto de producción | Pending |
+| F10-08 | `jarvis-diag capability-matrix` distingue `NOT_IMPLEMENTED` de `POLICY_DENIED` | Pending |
+
+Definition of Done F10: F10-01…F10-08 Pass.
+
+Docs: [CONVERSATIONAL_UX.md](CONVERSATIONAL_UX.md), [PHASE_10_IMPLEMENTATION.md](PHASE_10_IMPLEMENTATION.md), [PHASE_10_TESTING.md](PHASE_10_TESTING.md), guion [CONVERSATIONAL_UX_TESTING.md](CONVERSATIONAL_UX_TESTING.md), cierre [PHASE_10_CLOSE_REPORT.md](PHASE_10_CLOSE_REPORT.md). Markers: `conversational_real` (opt-in); `conversation_cursor_real` deferred hasta rotación de credencial.
+
+---
+
 ## 9. Plan de pruebas mínimo (Fase 1)
 
 ### 9.1 Unitarias
@@ -428,6 +447,8 @@ Todos los docs de `docs/`. Especialmente PERMISSIONS (F0) y TOOL_CATALOG (F1).
 | 2026-08-07 | §8d criterios Fase 7 Developer Mode (offline Pass; cursor_developer_real Deferred) |
 | 2026-08-07 | §8e criterios Fase 8 Browser Plane (auth Out of scope) |
 | 2026-08-08 | §8f criterios Fase 9 Desktop Vision (cursor_vision_* Deferred) |
+| 2026-08-08 | §8g criterios Fase 10 + enlaces PHASE_10_* / markers |
+| 2026-08-08 | §8g criterios Fase 10 Integration / Conversational UX |
 
 ## 18. Registro de cumplimiento Fase 1 (núcleo)
 

@@ -357,8 +357,23 @@ Cualquier otra eliminación es denegada y auditada como intento bloqueado.
 
 ---
 
+## 17bis. Fase 10 — Conversation Runtime (resumen de controles)
+
+Ver [THREAT_MODEL_PHASE_10.md](THREAT_MODEL_PHASE_10.md). Controles clave:
+
+- Fast path no bypasea Policy/Broker/manifests/audit.
+- Wake sin pesos NonCommercial; default push-to-talk.
+- ToolCapabilityContext sin risk levels ni paths/secretos.
+- Context packs selectivos con budgets; sin vault/graph/DOM completos.
+- Persistencia `conversation_turns` / `audio_metrics`: metadata y latencias — nunca audio crudo, prompts completos ni screenshots.
+- Barge-in por keyword local; sin Cursor en el detector de interrupción.
+- Vision AI release sigue gated por capability por modelo (`UNKNOWN` hasta rotación).
+
+---
+
 ## 18. Historial
 
 | Fecha | Cambio |
 |---|---|
 | 2026-08-06 | Creación inicial Fase 0 |
+| 2026-08-08 | Controles Conversation Runtime (Fase 10) |
