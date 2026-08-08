@@ -39,6 +39,7 @@ class ModelSelectionMode(StrEnum):
 class OptimizeFor(StrEnum):
     COST = "cost"
     BALANCED = "balanced"
+    SPEED = "speed"
     INTELLIGENCE = "intelligence"
 
 
@@ -105,8 +106,11 @@ class AgentProfile(BaseModel):
     allow_shell: bool = False
     allow_file_read: bool = False
     allow_file_write: bool = False
-    tts_max_chars: int = Field(default=800, ge=50, le=10_000)
+    # 0 disables the cap: the whole answer is spoken.
+    tts_max_chars: int = Field(default=0, ge=0, le=10_000)
     max_runs_per_session: int = Field(default=20, ge=1, le=200)
+    # Optional identity / style block prepended to the user prompt.
+    instructions: str | None = None
 
 
 class ToolProposal(BaseModel):
