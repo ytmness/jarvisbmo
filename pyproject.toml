@@ -1,7 +1,7 @@
 [project]
 name = "jarvis"
 version = "0.1.0"
-description = "Jarvis local assistant core — Phase 7"
+description = "Jarvis local assistant core — Phase 8"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
@@ -16,6 +16,7 @@ dependencies = [
   "jarvis-memory-contracts",
   "jarvis-graph-contracts",
   "jarvis-developer-contracts",
+  "jarvis-browser-contracts",
   "jarvis-audio",
   "jarvis-audio-backends",
   "jarvis-core",
@@ -25,6 +26,7 @@ dependencies = [
   "jarvis-graphify-integration",
   "jarvis-git",
   "jarvis-commands",
+  "jarvis-browser",
 ]
 
 [tool.uv.workspace]
@@ -36,6 +38,7 @@ members = [
   "packages/memory-contracts",
   "packages/graph-contracts",
   "packages/developer-contracts",
+  "packages/browser-contracts",
   "packages/event-models",
   "packages/state-machine",
   "packages/policy-engine",
@@ -49,6 +52,7 @@ members = [
   "integrations/audio",
   "integrations/git",
   "integrations/commands",
+  "integrations/browser",
 ]
 
 [tool.uv.sources]
@@ -59,6 +63,7 @@ jarvis-windows-contracts = { workspace = true }
 jarvis-memory-contracts = { workspace = true }
 jarvis-graph-contracts = { workspace = true }
 jarvis-developer-contracts = { workspace = true }
+jarvis-browser-contracts = { workspace = true }
 jarvis-events = { workspace = true }
 jarvis-state = { workspace = true }
 jarvis-policy = { workspace = true }
@@ -72,6 +77,7 @@ jarvis-obsidian = { workspace = true }
 jarvis-graphify-integration = { workspace = true }
 jarvis-git = { workspace = true }
 jarvis-commands = { workspace = true }
+jarvis-browser = { workspace = true }
 
 [dependency-groups]
 dev = [
@@ -98,5 +104,7 @@ markers = [
   "graphify_real: tests that execute the isolated Graphify runtime (deselected by default)",
   "developer_real: tests that use real Git/worktrees on a temporary fixture (deselected by default)",
   "cursor_developer_real: real Cursor SDK developer-mode tests after credential rotation (deselected by default)",
+  "browser_real: tests that launch isolated Playwright Chromium against public HTTPS pages (deselected by default)",
+  "optional: optional security/network checks that still run in the default suite",
 ]
-addopts = "-m \"not hardware and not cursor_real and not windows_real and not memory_real and not obsidian_real and not graphify_real and not developer_real and not cursor_developer_real\""
+addopts = "-m \"not hardware and not cursor_real and not windows_real and not memory_real and not obsidian_real and not graphify_real and not developer_real and not cursor_developer_real and not browser_real\""
