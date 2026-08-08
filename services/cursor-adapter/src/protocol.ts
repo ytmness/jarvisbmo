@@ -31,6 +31,20 @@ export type Incoming =
       error_code?: string;
       error_message?: string;
     }
+  | {
+      type: "source.result";
+      execution_id: string;
+      request_id: string;
+      ok: boolean;
+      payload?: Record<string, unknown>;
+    }
+  | {
+      type: "patch.result";
+      execution_id: string;
+      request_id: string;
+      ok: boolean;
+      payload?: Record<string, unknown>;
+    }
   | { type: "run.cancel"; execution_id: string }
   | { type: "agent.dispose"; execution_id: string }
   | { type: "shutdown" };
@@ -42,6 +56,25 @@ export type Outgoing =
   | { type: "run.started"; payload: Record<string, unknown> }
   | { type: "response.delta"; payload: Record<string, unknown> }
   | { type: "tool.proposed"; payload: Record<string, unknown> }
+  | {
+      type: "source.requested";
+      payload: {
+        execution_id: string;
+        request_id: string;
+        profile_id: string;
+        paths: string[];
+        reason?: string;
+      };
+    }
+  | {
+      type: "patch.proposed";
+      payload: {
+        execution_id: string;
+        request_id: string;
+        profile_id: string;
+        proposal: Record<string, unknown>;
+      };
+    }
   | { type: "response.completed"; payload: Record<string, unknown> }
   | { type: "usage"; payload: Record<string, unknown> }
   | { type: "run.cancelled"; payload: Record<string, unknown> }

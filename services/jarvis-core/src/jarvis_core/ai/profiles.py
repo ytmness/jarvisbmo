@@ -3,6 +3,21 @@ from __future__ import annotations
 from jarvis_ai_contracts.models import AgentProfile, ModelSelection, ModelSelectionMode, OptimizeFor, TimeoutPolicy
 
 
+_PHASE7_DENYLIST = [
+    "shell",
+    "task",
+    "edit",
+    "write",
+    "delete",
+    "read",
+    "grep",
+    "glob",
+    "ls",
+    "webSearch",
+    "webFetch",
+]
+
+
 GENERAL = AgentProfile(
     profile_id="general-assistant",
     display_name="General Assistant",
@@ -47,11 +62,80 @@ DEVELOPER = AgentProfile(
     timeout_policy=TimeoutPolicy(),
 )
 
+DEVELOPER_PLANNER = AgentProfile(
+    profile_id="developer-planner",
+    display_name="Developer Planner",
+    purpose="Produce ChangePlan for brokered Developer Mode runs",
+    workspace_relpath="data/runtime/workspaces/developer-planner",
+    model_policy=ModelSelection(
+        mode=ModelSelectionMode.AUTO,
+        model_id="composer-2.5",
+        optimize_for=OptimizeFor.BALANCED,
+    ),
+    tool_allowlist=["mcp"],
+    tool_denylist=list(_PHASE7_DENYLIST),
+    allow_subagents=False,
+    allow_network=False,
+    allow_shell=False,
+    allow_file_read=False,
+    allow_file_write=False,
+    max_tool_calls=5,
+    max_turns=6,
+    timeout_policy=TimeoutPolicy(),
+)
+
+DEVELOPER_IMPLEMENTER = AgentProfile(
+    profile_id="developer-implementer",
+    display_name="Developer Implementer",
+    purpose="Request source and propose patches via Jarvis broker boundary",
+    workspace_relpath="data/runtime/workspaces/developer-implementer",
+    model_policy=ModelSelection(
+        mode=ModelSelectionMode.AUTO,
+        model_id="composer-2.5",
+        optimize_for=OptimizeFor.BALANCED,
+    ),
+    tool_allowlist=["mcp"],
+    tool_denylist=list(_PHASE7_DENYLIST),
+    allow_subagents=False,
+    allow_network=False,
+    allow_shell=False,
+    allow_file_read=False,
+    allow_file_write=False,
+    max_tool_calls=8,
+    max_turns=12,
+    timeout_policy=TimeoutPolicy(),
+)
+
+DEVELOPER_REVIEWER = AgentProfile(
+    profile_id="developer-reviewer",
+    display_name="Developer Reviewer",
+    purpose="Review brokered ChangePlan/diff with bounded source only",
+    workspace_relpath="data/runtime/workspaces/developer-reviewer",
+    model_policy=ModelSelection(
+        mode=ModelSelectionMode.AUTO,
+        model_id="composer-2.5",
+        optimize_for=OptimizeFor.BALANCED,
+    ),
+    tool_allowlist=["mcp"],
+    tool_denylist=list(_PHASE7_DENYLIST),
+    allow_subagents=False,
+    allow_network=False,
+    allow_shell=False,
+    allow_file_read=False,
+    allow_file_write=False,
+    max_tool_calls=5,
+    max_turns=6,
+    timeout_policy=TimeoutPolicy(),
+)
+
 
 def all_profiles() -> dict[str, AgentProfile]:
     return {
         GENERAL.profile_id: GENERAL,
         DEVELOPER.profile_id: DEVELOPER,
+        DEVELOPER_PLANNER.profile_id: DEVELOPER_PLANNER,
+        DEVELOPER_IMPLEMENTER.profile_id: DEVELOPER_IMPLEMENTER,
+        DEVELOPER_REVIEWER.profile_id: DEVELOPER_REVIEWER,
     }
 
 

@@ -12,6 +12,8 @@ type Engine = {
   createAgent: (cmd: any) => Promise<void>;
   send: (cmd: any) => Promise<void>;
   toolResult: (cmd: any) => Promise<void>;
+  sourceResult: (cmd: any) => Promise<void>;
+  patchResult: (cmd: any) => Promise<void>;
   cancel: (executionId: string) => Promise<void>;
   dispose: (executionId: string) => Promise<void>;
 };
@@ -84,6 +86,12 @@ async function handle(cmd: Incoming): Promise<void> {
       return;
     case "tool.result":
       await engine.toolResult(cmd);
+      return;
+    case "source.result":
+      await engine.sourceResult(cmd);
+      return;
+    case "patch.result":
+      await engine.patchResult(cmd);
       return;
     case "run.cancel":
       await engine.cancel(cmd.execution_id);

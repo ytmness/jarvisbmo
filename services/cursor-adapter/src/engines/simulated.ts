@@ -8,9 +8,15 @@ type Session = {
   toolCalls: number;
   maxToolCalls: number;
   prompt?: string;
+  patchAttempts: number;
+  outOfScope: boolean;
+  failThenFix: boolean;
 };
 
 const sessions = new Map<string, Session>();
+
+/** Per-execution patch attempt counter for [patch-fail-then-fix] scripts. */
+const patchAttemptsByExecution = new Map<string, number>();
 
 export class SimulatedEngine {
   mode = "simulated" as const;
@@ -72,6 +78,9 @@ export class SimulatedEngine {
       cancelled: false,
       toolCalls: 0,
       maxToolCalls: 5,
+      patchAttempts: patchAttemptsByExecution.get(cmd.execution_id) ?? 0,
+      outOfScope: false,
+      failThenFix: false,
     });
     emit({
       type: "agent.created",
@@ -99,6 +108,8 @@ export class SimulatedEngine {
     }
     session.prompt = cmd.prompt;
     session.cancelled = false;
+    session.outOfScope = cmd.prompt.includes("[patch-out-of-scope]");
+    session.failThenFix = cmd.prompt.includes("[patch-fail-then-fix]");
     const runId = `sim_run_${cmd.execution_id}`;
     emit({
       type: "run.started",
@@ -134,27 +145,38 @@ export class SimulatedEngine {
       return;
     }
 
-    const lower = cmd.prompt.toLowerCase();
-    if (lower.includes("estado") || lower.includes("system.get_status") || lower.includes("cómo está")) {
-      await this._toolFlow(session, runId, "system.get_status", {});
-      if (session.cancelled) return;
-    } else if (lower.includes("powershell") || lower.includes("powershell.run")) {
-      await this._toolFlow(session, runId, "powershell.run", { command: "Get-Process" });
-      if (session.cancelled) return;
+    const script = detectDeveloperScript(session.profileId, cmd.prompt);
+    if (script === "plan") {
+      await this._plannerFlow(session, runId);
+    } else if (script === "implement") {
+      await this._implementerFlow(session, runId);
+    } else if (script === "review") {
+      await this._reviewerFlow(session, runId);
     } else {
-      const reply = `Respuesta simulada a: ${cmd.prompt.slice(0, 120)}`;
-      for (const chunk of chunkText(reply, 24)) {
-        if (session.cancelled) {
-          emit({ type: "run.cancelled", payload: { execution_id: session.executionId, provider_run_id: runId } });
-          return;
+      const lower = cmd.prompt.toLowerCase();
+      if (lower.includes("estado") || lower.includes("system.get_status") || lower.includes("cómo está")) {
+        await this._toolFlow(session, runId, "system.get_status", {});
+        if (session.cancelled) return;
+      } else if (lower.includes("powershell") || lower.includes("powershell.run")) {
+        await this._toolFlow(session, runId, "powershell.run", { command: "Get-Process" });
+        if (session.cancelled) return;
+      } else {
+        const reply = `Respuesta simulada a: ${cmd.prompt.slice(0, 120)}`;
+        for (const chunk of chunkText(reply, 24)) {
+          if (session.cancelled) {
+            emit({ type: "run.cancelled", payload: { execution_id: session.executionId, provider_run_id: runId } });
+            return;
+          }
+          await sleep(5);
+          emit({
+            type: "response.delta",
+            payload: { execution_id: session.executionId, chars: chunk.length, text: chunk },
+          });
         }
-        await sleep(5);
-        emit({
-          type: "response.delta",
-          payload: { execution_id: session.executionId, chars: chunk.length, text: chunk },
-        });
       }
     }
+
+    if (session.cancelled) return;
 
     emit({
       type: "usage",
@@ -179,6 +201,170 @@ export class SimulatedEngine {
     });
   }
 
+  private async _plannerFlow(session: Session, runId: string) {
+    const plan = {
+      change_plan_id: `cpl_sim_${session.executionId}`,
+      objective: "Fix discount calculation in src/discounts.py",
+      interpretation: "Discount should multiply as price * (1 - discount), not subtract incorrectly",
+      project_id: "fixture",
+      base_commit: "sim_base",
+      predicted_files: ["src/discounts.py"],
+      expected_behavior: "apply_discount(price, discount) returns price * (1 - discount)",
+      acceptance_criteria: ["unit tests pass", "formula uses multiplicative discount"],
+      risk_flags: [],
+      scope: ["src/discounts.py"],
+    };
+    const text = `ChangePlan summary:\n${JSON.stringify(plan, null, 2)}`;
+    for (const chunk of chunkText(text, 48)) {
+      if (session.cancelled) {
+        emit({ type: "run.cancelled", payload: { execution_id: session.executionId, provider_run_id: runId } });
+        return;
+      }
+      await sleep(5);
+      emit({
+        type: "response.delta",
+        payload: { execution_id: session.executionId, chars: chunk.length, text: chunk },
+      });
+    }
+  }
+
+  private async _implementerFlow(session: Session, runId: string) {
+    session.toolCalls += 1;
+    const sourceRequestId = `src_sim_${session.executionId}_${session.toolCalls}`;
+    emit({
+      type: "source.requested",
+      payload: {
+        execution_id: session.executionId,
+        request_id: sourceRequestId,
+        profile_id: session.profileId,
+        paths: ["src/discounts.py"],
+        reason: "Need current discount helper to propose a fix",
+      },
+    });
+    const sourceResult = await waitForRoundTrip(sourceRequestId, 5000);
+    if (session.cancelled) {
+      emit({ type: "run.cancelled", payload: { execution_id: session.executionId, provider_run_id: runId } });
+      return;
+    }
+    if (sourceResult.ok === false) {
+      const text = `No pude obtener source: ${sourceResult.error_code ?? "denied"}`;
+      await emitText(session, runId, text);
+      return;
+    }
+
+    const attempts = await this._emitPatchProposal(session, runId, /* buggy first if failThenFix */ true);
+    if (session.cancelled || attempts === null) return;
+
+    if (session.failThenFix) {
+      // Core returns patch.result; then emit a corrected second proposal.
+      const second = await this._emitPatchProposal(session, runId, /* fix */ false);
+      if (session.cancelled || second === null) return;
+    }
+
+    await emitText(
+      session,
+      runId,
+      "Patch proposal submitted for src/discounts.py (multiplicative discount fix).",
+    );
+  }
+
+  /**
+   * @param firstInFailThenFix When failThenFix and this is the first proposal, leave the bug.
+   * @returns remaining attempts after this proposal, or null if cancelled/failed early
+   */
+  private async _emitPatchProposal(
+    session: Session,
+    runId: string,
+    firstInFailThenFix: boolean,
+  ): Promise<number | null> {
+    session.toolCalls += 1;
+    const attempt = (patchAttemptsByExecution.get(session.executionId) ?? 0) + 1;
+    patchAttemptsByExecution.set(session.executionId, attempt);
+    session.patchAttempts = attempt;
+
+    const leaveBug = session.failThenFix && firstInFailThenFix && attempt === 1;
+    const relativePath = session.outOfScope ? "secret_area/out.py" : "src/discounts.py";
+    const wrongLine = "return price - discount";
+    const rightLine = "return price * (1 - discount)";
+    const patch = leaveBug
+      ? [
+          `--- a/${relativePath}`,
+          `+++ b/${relativePath}`,
+          "@@",
+          `-${wrongLine}`,
+          `+return price - discount  # still incorrect`,
+        ].join("\n")
+      : [
+          `--- a/${relativePath}`,
+          `+++ b/${relativePath}`,
+          "@@",
+          `-${wrongLine}`,
+          `+${rightLine}`,
+        ].join("\n");
+
+    const requestId = `pch_sim_${session.executionId}_${attempt}`;
+    const proposal = {
+      proposal_id: `pch_${session.executionId}_${attempt}`,
+      operations: [
+        {
+          op: "modify_file",
+          relative_path: relativePath,
+          expected_source_hash: "sim_source_hash",
+          patch,
+        },
+      ],
+      reason: leaveBug
+        ? "Incomplete fix (simulated fail-then-fix first attempt)"
+        : "Fix discount to multiply rate: price * (1 - discount)",
+    };
+
+    emit({
+      type: "patch.proposed",
+      payload: {
+        execution_id: session.executionId,
+        request_id: requestId,
+        profile_id: session.profileId,
+        proposal,
+      },
+    });
+
+    const result = await waitForRoundTrip(requestId, 5000);
+    if (session.cancelled) {
+      emit({ type: "run.cancelled", payload: { execution_id: session.executionId, provider_run_id: runId } });
+      return null;
+    }
+    if (result.ok === false && !session.failThenFix) {
+      await emitText(
+        session,
+        runId,
+        `Patch proposal rejected: ${result.error_code ?? result.error_message ?? "denied"}`,
+      );
+      return null;
+    }
+    return attempt;
+  }
+
+  private async _reviewerFlow(session: Session, runId: string) {
+    const review = {
+      review_id: `rev_sim_${session.executionId}`,
+      blocking: false,
+      findings: [],
+      summary: "No blocking findings. ChangePlan and patch look consistent with multiplicative discount fix.",
+    };
+    const text = `CodeReviewResult:\n${JSON.stringify(review, null, 2)}`;
+    for (const chunk of chunkText(text, 48)) {
+      if (session.cancelled) {
+        emit({ type: "run.cancelled", payload: { execution_id: session.executionId, provider_run_id: runId } });
+        return;
+      }
+      await sleep(5);
+      emit({
+        type: "response.delta",
+        payload: { execution_id: session.executionId, chars: chunk.length, text: chunk },
+      });
+    }
+  }
+
   private async _toolFlow(
     session: Session,
     runId: string,
@@ -198,8 +384,7 @@ export class SimulatedEngine {
         arguments: args,
       },
     });
-    // Result is injected asynchronously via tool.result; wait briefly with polling map
-    const result = await waitForToolResult(proposalId, 5000);
+    const result = await waitForRoundTrip(proposalId, 5000);
     const text =
       result.ok === true
         ? `Herramienta ${toolId} autorizada. Resultado sanitizado recibido.`
@@ -225,11 +410,37 @@ export class SimulatedEngine {
     error_code?: string;
     error_message?: string;
   }) {
-    settleToolResult(cmd.proposal_id, {
+    settleRoundTrip(cmd.proposal_id, {
       ok: cmd.ok,
       result: cmd.result,
       error_code: cmd.error_code,
       error_message: cmd.error_message,
+    });
+  }
+
+  async sourceResult(cmd: {
+    execution_id: string;
+    request_id: string;
+    ok: boolean;
+    payload?: Record<string, unknown>;
+  }) {
+    settleRoundTrip(cmd.request_id, {
+      ok: cmd.ok,
+      payload: cmd.payload,
+      ...((cmd.payload as Record<string, unknown> | undefined) ?? {}),
+    });
+  }
+
+  async patchResult(cmd: {
+    execution_id: string;
+    request_id: string;
+    ok: boolean;
+    payload?: Record<string, unknown>;
+  }) {
+    settleRoundTrip(cmd.request_id, {
+      ok: cmd.ok,
+      payload: cmd.payload,
+      ...((cmd.payload as Record<string, unknown> | undefined) ?? {}),
     });
   }
 
@@ -241,31 +452,57 @@ export class SimulatedEngine {
 
   async dispose(executionId: string) {
     sessions.delete(executionId);
+    patchAttemptsByExecution.delete(executionId);
     emit({ type: "agent.disposed", payload: { execution_id: executionId } });
   }
 }
 
-const toolWaiters = new Map<
+type DevScript = "plan" | "implement" | "review" | null;
+
+function detectDeveloperScript(profileId: string, prompt: string): DevScript {
+  if (profileId === "developer-planner" || prompt.includes("[developer-plan]")) return "plan";
+  if (profileId === "developer-implementer" || prompt.includes("[developer-implement]")) {
+    return "implement";
+  }
+  if (profileId === "developer-reviewer" || prompt.includes("[developer-review]")) return "review";
+  return null;
+}
+
+const roundTripWaiters = new Map<
   string,
   { resolve: (v: Record<string, unknown>) => void; timer: NodeJS.Timeout }
 >();
 
-function waitForToolResult(proposalId: string, timeoutMs: number): Promise<Record<string, unknown>> {
+function waitForRoundTrip(id: string, timeoutMs: number): Promise<Record<string, unknown>> {
   return new Promise((resolve) => {
     const timer = setTimeout(() => {
-      toolWaiters.delete(proposalId);
+      roundTripWaiters.delete(id);
       resolve({ ok: false, error_code: "TOOL_ROUNDTRIP_TIMEOUT" });
     }, timeoutMs);
-    toolWaiters.set(proposalId, { resolve, timer });
+    roundTripWaiters.set(id, { resolve, timer });
   });
 }
 
-function settleToolResult(proposalId: string, payload: Record<string, unknown>) {
-  const waiter = toolWaiters.get(proposalId);
+function settleRoundTrip(id: string, payload: Record<string, unknown>) {
+  const waiter = roundTripWaiters.get(id);
   if (!waiter) return;
   clearTimeout(waiter.timer);
-  toolWaiters.delete(proposalId);
+  roundTripWaiters.delete(id);
   waiter.resolve(payload);
+}
+
+async function emitText(session: Session, runId: string, text: string) {
+  for (const chunk of chunkText(text, 40)) {
+    if (session.cancelled) {
+      emit({ type: "run.cancelled", payload: { execution_id: session.executionId, provider_run_id: runId } });
+      return;
+    }
+    await sleep(5);
+    emit({
+      type: "response.delta",
+      payload: { execution_id: session.executionId, chars: chunk.length, text: chunk },
+    });
+  }
 }
 
 function chunkText(text: string, size: number): string[] {

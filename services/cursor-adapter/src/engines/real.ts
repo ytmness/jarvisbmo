@@ -1,6 +1,12 @@
 import { Agent, Cursor, CursorAgentError } from "@cursor/sdk";
 import { createMemoryLocalAgentStore } from "../stores/memory.js";
-import { createProposeTool, resolveToolResult } from "../proposeTool.js";
+import {
+  createProposeTool,
+  createRoundTripTool,
+  resolvePending,
+  resolveToolResult,
+  type RoundTripToolName,
+} from "../proposeTool.js";
 import { mapSdkStreamEvent } from "../mapping.js";
 import { emit } from "../protocol.js";
 import { redactObject, safeErrorMessage } from "../redact.js";
@@ -17,6 +23,27 @@ type Active = {
   sandboxEnabled: boolean;
   sandboxSupported: boolean;
 };
+
+const DEVELOPER_PHASE7_PROFILES = new Set([
+  "developer-planner",
+  "developer-implementer",
+  "developer-reviewer",
+]);
+
+const PHASE7_DISALLOWED = [
+  "shell",
+  "task",
+  "edit",
+  "write",
+  "delete",
+  "read",
+  "grep",
+  "glob",
+  "ls",
+  "webSearch",
+  "webFetch",
+  "applyAgentDiff",
+];
 
 export class RealEngine {
   mode = "real" as const;
@@ -86,6 +113,42 @@ export class RealEngine {
     }
   }
 
+  private buildCustomTools(cmd: {
+    execution_id: string;
+    profile_id: string;
+  }): Record<string, ReturnType<typeof createRoundTripTool>> {
+    const onLimit = () => {
+      const s = this.sessions.get(cmd.execution_id);
+      if (!s) return true;
+      if (s.toolCalls >= s.maxToolCalls) return true;
+      s.toolCalls += 1;
+      return false;
+    };
+    const base = {
+      executionId: cmd.execution_id,
+      profileId: cmd.profile_id,
+      providerRunId: () => this.sessions.get(cmd.execution_id)?.run?.id ?? null,
+      timeoutMs: 30_000,
+      onLimit,
+    };
+
+    if (!DEVELOPER_PHASE7_PROFILES.has(cmd.profile_id)) {
+      return {
+        "jarvis.propose_tool": createProposeTool(base),
+      };
+    }
+
+    const names: RoundTripToolName[] = ["jarvis.propose_tool", "jarvis.source.request"];
+    if (cmd.profile_id === "developer-implementer") {
+      names.push("jarvis.propose_patch");
+    }
+    const tools: Record<string, ReturnType<typeof createRoundTripTool>> = {};
+    for (const toolName of names) {
+      tools[toolName] = createRoundTripTool({ ...base, toolName });
+    }
+    return tools;
+  }
+
   async createAgent(cmd: {
     execution_id: string;
     profile_id: string;
@@ -112,26 +175,13 @@ export class RealEngine {
 
     let sandboxEnabled = Boolean(cmd.sandbox_enabled);
     let sandboxSupported = true;
+    const phase7 = DEVELOPER_PHASE7_PROFILES.has(cmd.profile_id);
     const local: Record<string, unknown> = {
       cwd: cmd.workspace,
       settingSources: [],
       enableAgentRetries: false,
       autoReview: Boolean(cmd.auto_review),
-      customTools: {
-        "jarvis.propose_tool": createProposeTool({
-          executionId: cmd.execution_id,
-          profileId: cmd.profile_id,
-          providerRunId: () => this.sessions.get(cmd.execution_id)?.run?.id ?? null,
-          timeoutMs: 30_000,
-          onLimit: () => {
-            const s = this.sessions.get(cmd.execution_id);
-            if (!s) return true;
-            if (s.toolCalls >= s.maxToolCalls) return true;
-            s.toolCalls += 1;
-            return false;
-          },
-        }),
-      },
+      customTools: this.buildCustomTools(cmd),
     };
     if (cmd.use_memory_store) {
       local.store = createMemoryLocalAgentStore();
@@ -140,12 +190,20 @@ export class RealEngine {
       local.sandboxOptions = { enabled: true };
     }
 
+    const tools = phase7 ? ["mcp"] : cmd.tools;
+    const disallowedTools = phase7
+      ? [...PHASE7_DISALLOWED]
+      : [...(cmd.disallowed_tools ?? []), "task"];
+    if (!disallowedTools.includes("task")) {
+      disallowedTools.push("task");
+    }
+
     const createOpts: Record<string, unknown> = {
       apiKey: key,
       model: cmd.model,
       local,
-      tools: cmd.tools,
-      disallowedTools: [...(cmd.disallowed_tools ?? []), "task"],
+      tools,
+      disallowedTools,
     };
 
     try {
@@ -409,6 +467,28 @@ export class RealEngine {
       result: cmd.result ? redactObject(cmd.result) : undefined,
       error_code: cmd.error_code,
       error_message: cmd.error_message,
+    });
+  }
+
+  async sourceResult(cmd: {
+    request_id: string;
+    ok: boolean;
+    payload?: Record<string, unknown>;
+  }) {
+    resolvePending(cmd.request_id, {
+      ok: cmd.ok,
+      payload: cmd.payload ? redactObject(cmd.payload) : undefined,
+    });
+  }
+
+  async patchResult(cmd: {
+    request_id: string;
+    ok: boolean;
+    payload?: Record<string, unknown>;
+  }) {
+    resolvePending(cmd.request_id, {
+      ok: cmd.ok,
+      payload: cmd.payload ? redactObject(cmd.payload) : undefined,
     });
   }
 
