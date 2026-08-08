@@ -7,8 +7,42 @@ from jarvis_contracts.models import EventEnvelope
 from jarvis_events.bus import EventBus
 
 ALLOWED: dict[AssistantState, frozenset[AssistantState]] = {
+    AssistantState.DORMANT: frozenset(
+        {
+            AssistantState.AWAKE,
+            AssistantState.LISTENING,  # PTT path
+            AssistantState.IDLE,
+            AssistantState.ERROR,
+            AssistantState.CANCELLED,
+        }
+    ),
+    AssistantState.AWAKE: frozenset(
+        {
+            AssistantState.LISTENING,
+            AssistantState.CONVERSATION_ACTIVE,
+            AssistantState.DORMANT,
+            AssistantState.IDLE,
+            AssistantState.CANCELLED,
+            AssistantState.ERROR,
+        }
+    ),
+    AssistantState.CONVERSATION_ACTIVE: frozenset(
+        {
+            AssistantState.LISTENING,
+            AssistantState.THINKING,
+            AssistantState.SPEAKING,
+            AssistantState.EXECUTING,
+            AssistantState.DORMANT,
+            AssistantState.IDLE,
+            AssistantState.CANCELLED,
+            AssistantState.ERROR,
+        }
+    ),
     AssistantState.IDLE: frozenset(
         {
+            AssistantState.DORMANT,
+            AssistantState.AWAKE,
+            AssistantState.CONVERSATION_ACTIVE,
             AssistantState.LISTENING,
             AssistantState.THINKING,
             AssistantState.EXECUTING,
@@ -21,6 +55,8 @@ ALLOWED: dict[AssistantState, frozenset[AssistantState]] = {
             AssistantState.TRANSCRIBING,
             AssistantState.THINKING,
             AssistantState.IDLE,
+            AssistantState.CONVERSATION_ACTIVE,
+            AssistantState.DORMANT,
             AssistantState.CANCELLED,
             AssistantState.ERROR,
         }
@@ -29,6 +65,7 @@ ALLOWED: dict[AssistantState, frozenset[AssistantState]] = {
         {
             AssistantState.THINKING,
             AssistantState.IDLE,
+            AssistantState.CONVERSATION_ACTIVE,
             AssistantState.CANCELLED,
             AssistantState.ERROR,
         }
@@ -39,6 +76,7 @@ ALLOWED: dict[AssistantState, frozenset[AssistantState]] = {
             AssistantState.EXECUTING,
             AssistantState.SPEAKING,
             AssistantState.IDLE,
+            AssistantState.CONVERSATION_ACTIVE,
             AssistantState.CANCELLED,
             AssistantState.ERROR,
         }
@@ -48,6 +86,7 @@ ALLOWED: dict[AssistantState, frozenset[AssistantState]] = {
             AssistantState.LISTENING,
             AssistantState.EXECUTING,
             AssistantState.IDLE,
+            AssistantState.CONVERSATION_ACTIVE,
             AssistantState.CANCELLED,
             AssistantState.ERROR,
         }
@@ -57,6 +96,7 @@ ALLOWED: dict[AssistantState, frozenset[AssistantState]] = {
             AssistantState.THINKING,
             AssistantState.SPEAKING,
             AssistantState.IDLE,
+            AssistantState.CONVERSATION_ACTIVE,
             AssistantState.WAITING_CONFIRMATION,
             AssistantState.CANCELLED,
             AssistantState.ERROR,
@@ -66,12 +106,14 @@ ALLOWED: dict[AssistantState, frozenset[AssistantState]] = {
         {
             AssistantState.IDLE,
             AssistantState.LISTENING,
+            AssistantState.CONVERSATION_ACTIVE,
+            AssistantState.DORMANT,
             AssistantState.CANCELLED,
             AssistantState.ERROR,
         }
     ),
-    AssistantState.CANCELLED: frozenset({AssistantState.IDLE}),
-    AssistantState.ERROR: frozenset({AssistantState.IDLE}),
+    AssistantState.CANCELLED: frozenset({AssistantState.IDLE, AssistantState.DORMANT}),
+    AssistantState.ERROR: frozenset({AssistantState.IDLE, AssistantState.DORMANT}),
 }
 
 

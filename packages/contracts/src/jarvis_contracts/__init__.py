@@ -1,7 +1,7 @@
 """Canonical Jarvis contracts — Phase 1+."""
 
 from jarvis_contracts.config import Environment, JarvisRuntimeConfig, load_runtime_config
-from jarvis_contracts.enums import AssistantState, PolicyVerdict, Requester, RiskLevel, ToolResultStatus
+from jarvis_contracts.enums import AssistantState, CapabilityStatus, PolicyVerdict, Requester, RiskLevel, ToolResultStatus
 from jarvis_contracts.ids import new_id
 from jarvis_contracts.models import (
     ConfirmationBinding,
@@ -17,6 +17,7 @@ CONTRACT_VERSION = "1.0.0"
 __all__ = [
     "CONTRACT_VERSION",
     "AssistantState",
+    "CapabilityStatus",
     "PolicyVerdict",
     "Requester",
     "RiskLevel",
