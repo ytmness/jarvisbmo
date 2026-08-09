@@ -514,7 +514,7 @@ Tools: `ui.invoke`, `ui.set_value`, `ui.select`, `ui.toggle`.
 }
 ```
 
-`value` solo aplica a `ui.set_value`. Sin manifest â†’ `POLICY_DENIED` / `manifest_missing`. Tras ejecuciÃ³n: verificaciÃ³n obligatoria; `unverified` â‰  Ã©xito.
+`value` solo aplica a `ui.set_value`. Sin manifest → `POLICY_DENIED` / `manifest_missing`. Tras ejecución: verificación obligatoria vía `ActionVerifier` (F12); `ACTION_EXECUTED_UNVERIFIED` ≠ éxito pleno. Sensibles → `SENSITIVE_INPUT_DENIED`. Resolver revalida elemento; diálogo inesperado → `UNEXPECTED_DIALOG`.
 
 ---
 

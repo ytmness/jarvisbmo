@@ -340,6 +340,32 @@ Criterios §8h (`F11-01`…) en [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md)
 
 ---
 
+## 8d. Fase 12 — Safe Desktop Action Expansion & Visual Grounding
+
+**Estado:** **Implemented** — 2026-08-08  
+**Orden:** tras Teach Mode (F11); **antes** de Computer Use / acciones visuales autónomas.
+
+### Objetivo
+
+Acciones de escritorio seguras sobre Calculator/Notepad/Explorer-inspect vía UIA endurecida, planner multi-step determinista, grounding visual solo como ayuda de resolución, y selectores declarativos reutilizables por Learned Skills — sin coordenadas, teclado arbitrario ni expansión automática de manifests.
+
+### Entregables
+
+| Entregable | Doc |
+|---|---|
+| Entry / implementación | [PHASE_12_IMPLEMENTATION.md](PHASE_12_IMPLEMENTATION.md) |
+| Safe actions / resolución | [SAFE_DESKTOP_ACTIONS.md](SAFE_DESKTOP_ACTIONS.md), [UI_ELEMENT_RESOLUTION.md](UI_ELEMENT_RESOLUTION.md) |
+| Visual grounding → acción | [VISUAL_GROUNDING_ACTIONS.md](VISUAL_GROUNDING_ACTIONS.md) |
+| Selectores / enrollment UIA | [UI_SELECTORS.md](UI_SELECTORS.md), [APPLICATION_AUTOMATION_ENROLLMENT.md](APPLICATION_AUTOMATION_ENROLLMENT.md) |
+| Plans / verificación | [DESKTOP_ACTION_PLANS.md](DESKTOP_ACTION_PLANS.md), [DESKTOP_ACTION_VERIFICATION.md](DESKTOP_ACTION_VERIFICATION.md) |
+| Testing / threats / cierre | [PHASE_12_TESTING.md](PHASE_12_TESTING.md), [THREAT_MODEL_PHASE_12.md](THREAT_MODEL_PHASE_12.md), [PHASE_12_CLOSE_REPORT.md](PHASE_12_CLOSE_REPORT.md) |
+
+### Condición de salida
+
+Criterios §8i (`F12-01`…) en [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md).
+
+---
+
 ## 9. Dependencias cruzadas
 
 ```mermaid
@@ -407,4 +433,6 @@ Ninguna fase posterior puede contradecir SECURITY_MODEL sin actualización expl�
 |---|---|
 | 2026-08-08 | §8b Fase 10 marcada In progress; tabla de entregables y docs de dominio |
 | 2026-08-08 | §8b Fase 10 Integration / Conversational UX (Etapas A/B/C) |
+| 2026-08-08 | §8c Fase 11 Teach Mode / Learned Skills |
+| 2026-08-08 | §8d Fase 12 Safe Desktop Actions & Visual Grounding |
 | 2026-08-06 | Creación inicial Fase 0 |

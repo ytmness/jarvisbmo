@@ -8,7 +8,22 @@ Un `LearnedSkill` es datos declarativos (YAML/JSON), nunca código.
 
 ## Steps
 
-Solo Tool IDs canónicos del Tool Catalog (`app.open`, `audio.volume.set`, …). Prohibido: `command`, `python`, `shell`, `executable_path`, `skip_confirmation`, `override_policy`.
+Solo Tool IDs canónicos del Tool Catalog (`app.open`, `audio.volume.set`, `ui.invoke`, …). Prohibido: `command`, `python`, `shell`, `executable_path`, `skip_confirmation`, `override_policy`.
+
+### Steps UI (Fase 12)
+
+Pasos `ui.invoke|set_value|select|toggle` deben persistir selectores declarativos:
+
+```yaml
+tool: ui.invoke
+args:
+  application_id: calculator
+  selector:
+    automation_id: clearButton
+    control_type: Button
+```
+
+No se permite `window_id`/`hwnd` en skills (`ui_step_requires_selector`). En runtime, `SkillExecutor` abre/enfoca la app y resuelve el selector fresco.
 
 ## Ejecución
 

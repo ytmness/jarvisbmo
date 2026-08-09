@@ -22,6 +22,8 @@ Jarvis no es un chatbot con acceso libre al teclado y al mouse. Es una plataform
 
 **Fase 11 — Teach Mode / Learned Skills.** Aprendizaje declarativo (aliases, workflows, enrollment de apps) con confirmación explícita; cada step vía Policy/Broker. Sin self-modifying code. Docs: [docs/PHASE_11_IMPLEMENTATION.md](docs/PHASE_11_IMPLEMENTATION.md).
 
+**Fase 12 — Safe Desktop Actions & Visual Grounding.** UIA endurecida, planner determinista, grounding visual sin coordenadas, selectores declarativos en skills. Docs: [docs/PHASE_12_IMPLEMENTATION.md](docs/PHASE_12_IMPLEMENTATION.md).
+
 **Fase 10 — Integration / Conversational UX (closed).** Conversation Runtime, `IntentRouter` + fast path vía broker, persona/`conversation-fast`, TTS por oraciones (SAPI), barge-in por keyword, `capability-matrix`. Arranque: `scripts/run-integrated.ps1` (ver [docs/INTERACTIVE_RUNTIME.md](docs/INTERACTIVE_RUNTIME.md), [docs/PHASE_10_IMPLEMENTATION.md](docs/PHASE_10_IMPLEMENTATION.md)).
 
 Ver [docs/PHASE_6_IMPLEMENTATION.md](docs/PHASE_6_IMPLEMENTATION.md), [docs/PHASE_7_IMPLEMENTATION.md](docs/PHASE_7_IMPLEMENTATION.md), [docs/PHASE_8_IMPLEMENTATION.md](docs/PHASE_8_IMPLEMENTATION.md), [docs/PHASE_9_IMPLEMENTATION.md](docs/PHASE_9_IMPLEMENTATION.md), [docs/PHASE_10_IMPLEMENTATION.md](docs/PHASE_10_IMPLEMENTATION.md), [docs/DEVELOPER_MODE_ARCHITECTURE.md](docs/DEVELOPER_MODE_ARCHITECTURE.md) y [docs/BROWSER_ARCHITECTURE.md](docs/BROWSER_ARCHITECTURE.md).
@@ -51,6 +53,7 @@ Fase 2 (voz local) permanece operativa.
 | [docs/PHASE_9_IMPLEMENTATION.md](docs/PHASE_9_IMPLEMENTATION.md) | Implementación Fase 9 Desktop Vision |
 | [docs/PHASE_10_IMPLEMENTATION.md](docs/PHASE_10_IMPLEMENTATION.md) | Implementación Fase 10 Conversational UX |
 | [docs/PHASE_11_IMPLEMENTATION.md](docs/PHASE_11_IMPLEMENTATION.md) | Implementación Fase 11 Teach Mode / Learned Skills |
+| [docs/PHASE_12_IMPLEMENTATION.md](docs/PHASE_12_IMPLEMENTATION.md) | Implementación Fase 12 Safe Desktop Actions |
 | [docs/CONVERSATIONAL_UX.md](docs/CONVERSATIONAL_UX.md) | Requisitos UX conversacional |
 | [docs/INTERACTIVE_RUNTIME.md](docs/INTERACTIVE_RUNTIME.md) | Sesión integrada / fakes warning |
 | [docs/VISION_ARCHITECTURE.md](docs/VISION_ARCHITECTURE.md) | Perception Plane / VisualContextPack |

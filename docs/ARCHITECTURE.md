@@ -455,6 +455,16 @@ Modo: SQLite + WAL. Una escritura dominante (core). Sin servidor externo en Fase
 - API: `/v1/skills/*`, `/v1/learning/*`; CLI: `jarvis-diag skills|learning-status|vocabulary`.
 - Docs: `PHASE_11_IMPLEMENTATION.md`, `TEACH_MODE.md`, `LEARNED_SKILLS.md`, ADR-0111+.
 
+### 15.10 Safe Desktop Actions & Visual Grounding (Fase 12)
+
+- UIA endurecida: `UIElementResolver`, `DialogGuard`, `ActionVerifier` con read-back.
+- Planner: `WindowsActionPlanner` + route `desktop_plan` en `IntentRouter` / `_intent_handler`.
+- Grounding: `DesktopReferenceContext` + `GroundedVisualElement` existente (sin tipo duplicado).
+- Skills: canonicalización de selectores en teach; `ui_step_requires_selector`; resolución runtime en `SkillExecutor`.
+- Enrollment: `ApplicationAutomationEnrollmentProposal` + `SelectorStabilityScore` → overlay `.uia.yaml`.
+- Persistencia: `0012_desktop_actions.sql`; API `/v1/windows/actions/*`, `/v1/windows/ground`; CLI `ui-resolve|ui-ground|desktop-plan|desktop-capabilities`.
+- Docs: `PHASE_12_IMPLEMENTATION.md`, ADR-0124+.
+
 ---
 
 ## 16. Layout del monorepo (objetivo)

@@ -683,3 +683,47 @@
 ## ADR-0123 — Learned behavior survives model changes
 
 **Decisión:** Skills/aliases viven en jarvis-core (YAML+SQLite), independientes de `conversation_model` / Cursor.
+
+## ADR-0124 — Vision never executes coordinates
+
+**Decisión:** Observaciones/grounding visuales no producen clicks ni `SendInput`. Solo aportan candidatos correlacionados a `UIElementRef`.
+
+## ADR-0125 — UIA is the desktop mutation authority
+
+**Decisión:** Mutaciones de escritorio pasan exclusivamente por patrones UIA (`Invoke`/`Value`/`Selection`/`Toggle`) vía broker.
+
+## ADR-0126 — Grounded visual elements must resolve to UIElementRef
+
+**Decisión:** Se reutiliza `GroundedVisualElement`; sin acción si no hay match UIA.
+
+## ADR-0127 — UI element refs are revalidated immediately before action
+
+**Decisión:** `UIElementResolver.revalidate` compara `runtime_identity`; stale → `UI_ELEMENT_STALE` / `UIA_TARGET_CHANGED`.
+
+## ADR-0128 — No arbitrary keyboard fallback
+
+**Decisión:** Prohibidos `type_keys`/`SendInput`/`pyautogui`/clipboard paste genérico como mecanismo de entrada.
+
+## ADR-0129 — UI selectors are declarative and validated
+
+**Decisión:** Skills/enrollment almacenan `{application_id, selector}`; validator exige `ui_step_requires_selector`.
+
+## ADR-0130 — Learned UI skills store selectors, not runtime refs
+
+**Decisión:** Teach Mode canonicaliza quitando `window_id`; `SkillExecutor` resuelve ventana al ejecutar.
+
+## ADR-0131 — Manifest expansion requires explicit enrollment
+
+**Decisión:** Ningún modelo amplía manifests; solo `ApplicationAutomationEnrollmentProposal` confirmado por usuario local.
+
+## ADR-0132 — Sensitive fields denied for set_value
+
+**Decisión:** `IsPassword` + heurística de nombre → `SENSITIVE_INPUT_DENIED` (mensaje hablado unificado).
+
+## ADR-0133 — Unexpected dialogs stop execution
+
+**Decisión:** `DialogGuard` pre/post mutación; planes se detienen sin aceptar automáticamente.
+
+## ADR-0134 — Browser and Developer planes remain separate
+
+**Decisión:** F12 no añade mutación Chromium vía Windows Plane ni automatización UIA de Cursor.

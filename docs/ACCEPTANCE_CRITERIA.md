@@ -347,6 +347,29 @@ Definition of Done F11: F11-01…F11-13 Pass. Docs: [PHASE_11_IMPLEMENTATION.md]
 
 ---
 
+## 8i. Fase 12 — Safe Desktop Actions & Visual Grounding
+
+| ID | Criterio | Estado |
+|---|---|---|
+| F12-01 | `UIElementResolver` resuelve/ambigua/stale correctamente | Pass |
+| F12-02 | `ActionVerifier` verifica invoke/set_value/select/toggle (no truthiness) | Pass |
+| F12-03 | Diálogo inesperado detiene plan (`UNEXPECTED_DIALOG`) | Pass |
+| F12-04 | `ui.set_value` sensible → `SENSITIVE_INPUT_DENIED` | Pass |
+| F12-05 | `WindowsActionPlanner` genera planes Calculator/Notepad con límites | Pass |
+| F12-06 | IntentRouter enruta `desktop_plan` antes del AI fallback | Pass |
+| F12-07 | Manifests Calculator (dígitos/ops/equals/clear/result) y Notepad (editor only) | Pass |
+| F12-08 | Pronoun grounding / `AMBIGUOUS_DESKTOP_REFERENCE` via `DesktopReferenceContext` | Pass |
+| F12-09 | Skills UI persisten selectores; validator `ui_step_requires_selector` | Pass |
+| F12-10 | Enrollment UIA requiere confirmación; score frágil → `SELECTOR_UNSTABLE` | Pass |
+| F12-11 | Migración `0012` + CapabilityRegistry por control/app | Pass |
+| F12-12 | API `/v1/windows/actions/*` + `/ground` rechazan coordenadas | Pass |
+| F12-13 | Fronteras browser/developer intactas; sin teclado arbitrario | Pass |
+| F12-14 | Tests default verdes; markers `desktop_actions_real` / `visual_grounding_real` | Pass |
+
+Definition of Done F12: F12-01…F12-14 Pass. Docs: [PHASE_12_IMPLEMENTATION.md](PHASE_12_IMPLEMENTATION.md), [PHASE_12_CLOSE_REPORT.md](PHASE_12_CLOSE_REPORT.md).
+
+---
+
 ## 9. Plan de pruebas mínimo (Fase 1)
 
 ### 9.1 Unitarias

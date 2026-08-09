@@ -15,3 +15,7 @@ user teaches app → ApplicationEnrollmentProposal → InstalledApplicationDisco
 - IDs prohibidos (`powershell`, `cmd`, …) se rechazan.
 - Built-in YAML siempre gana en conflicto de `executable_id`.
 - Después se usa `app.open` canónico — nunca `spotify.open`.
+
+## Automatización UIA (Fase 12)
+
+Habilitar una acción concreta (“Play”) es un **segundo** flujo: `ApplicationAutomationEnrollmentProposal` + `SelectorStabilityScore` + confirmación → overlay `*.uia.yaml`. Ver [APPLICATION_AUTOMATION_ENROLLMENT.md](APPLICATION_AUTOMATION_ENROLLMENT.md). No convierte la app en `supports_uia=true` global automáticamente.

@@ -279,6 +279,19 @@ Jarvis puede aprender comportamiento del usuario **sin** modificar su propio có
 
 Detalle: [PHASE_11_IMPLEMENTATION.md](PHASE_11_IMPLEMENTATION.md), [TEACH_MODE.md](TEACH_MODE.md), [SELF_IMPROVEMENT_BOUNDARY.md](SELF_IMPROVEMENT_BOUNDARY.md).
 
+## 9.8 Safe Desktop Actions (Fase 12)
+
+Jarvis puede ejecutar secuencias cortas y verificadas sobre apps allowlisted vía UIA:
+
+- `UIElementResolver` + revalidación de elemento antes de cada mutación.
+- `ActionVerifier` real (read-back Value/Toggle/Selection; postconditions de manifest).
+- `WindowsActionPlanner` determinista (“calcula 25 por 4”) — no agente genérico.
+- Vision aporta `GroundedVisualElement` correlacionado a `UIElementRef`; **nunca** coord→click.
+- Learned Skills persisten selectores declarativos `{application_id, selector}`, no `window_id`.
+- Enrollment UIA por control con confirmación explícita; sin teclado/mouse arbitrario.
+
+Detalle: [PHASE_12_IMPLEMENTATION.md](PHASE_12_IMPLEMENTATION.md), [SAFE_DESKTOP_ACTIONS.md](SAFE_DESKTOP_ACTIONS.md), [VISUAL_GROUNDING_ACTIONS.md](VISUAL_GROUNDING_ACTIONS.md).
+
 ## 10. Estados de UX
 
 | Estado | Señal | Comportamiento |

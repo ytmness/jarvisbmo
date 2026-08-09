@@ -151,7 +151,7 @@ En el MVP: **no hay herramientas L3/L4 registradas**. Si el router detecta inten
 | `audio.volume.set` | L1 | Auto | Restaurar volumen previo |
 | `task.run_registered` | L1* | Auto / L2 si la task lo declara | Según task |
 | `cursor.run.cancel` | L1 | Auto (siempre permitido) | — |
-| `ui.invoke` / `ui.set_value` / `ui.select` / `ui.toggle` | manifest** | Según EffectiveRisk | Postcondition del manifest |
+| `ui.invoke` / `ui.set_value` / `ui.select` / `ui.toggle` | manifest** | Según EffectiveRisk | Postcondition del manifest; F12: revalidate elemento + DialogGuard; sensibles → deny |
 | `app.close_safe` | L2 | Verbal | No recupera docs no guardados; diálogo Save → detener |
 | `obsidian.note.upsert` | L2 | Verbal | Solo MemoryProposal confirmado; atomic write + hash |
 | `action.undo` | L2 | Verbal | Solo mutaciones Jarvis; puede borrar creación propia |

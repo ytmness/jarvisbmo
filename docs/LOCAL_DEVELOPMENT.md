@@ -84,6 +84,16 @@ Ver `AUDIO_ARCHITECTURE.md` y `CONVERSATIONAL_UX.md`. Variables: `JARVIS_AUDIO_M
 
 Skills de usuario viven en `data/skills/` (gitignored). Apps aprendidas en `data/windows/apps/`. Markers opt-in: `learned_skills_real`, `application_enrollment_real`.
 
+### Fase 12 — Safe Desktop Actions
+
+```powershell
+.\.venv\Scripts\jarvis-diag.exe desktop-plan "calcula 25 por 4"
+.\.venv\Scripts\jarvis-diag.exe desktop-capabilities
+.\.venv\Scripts\jarvis-diag.exe ui-ground --referenced-name "Clear"
+```
+
+Manifests built-in: `config/windows/manifests/calculator.yaml`, `notepad.yaml`. Overlays UIA aprendidos: `data/windows/apps/*.uia.yaml`. Markers: `desktop_actions_real`, `visual_grounding_real`.
+
 ## Cursor SDK (Fase 3)
 
 ```powershell

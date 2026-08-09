@@ -204,7 +204,8 @@ Límite de privacidad explícito: aunque el agente sea “local”, **la inferen
 - Proceso sin admin.
 - Allowlist de apps y tareas.
 - IDs de ventana efímeros + revalidación de título esperado opcional.
-- Prohibido en MVP: mouse/teclado fake, visión, delete permanente, push, install, UAC persistente.
+- F12: revalidación de **elemento** UIA + DialogGuard; sin mouse/teclado fake, sin coordenadas, sin Computer Use.
+- Prohibido en MVP: delete permanente Explorer, push, install, UAC persistente, password filling.
 
 ### 9.6 Voz y confirmaciones
 
