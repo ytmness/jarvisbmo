@@ -105,6 +105,8 @@ class AppContext:
     persona: Any | None = None
     wake_backend_factory: Any | None = None
     learning: Any | None = None
+    desktop_planner: Any | None = None
+    desktop_refs: Any | None = None
 
     @classmethod
     def create(cls, root: Path | None = None, config: JarvisRuntimeConfig | None = None) -> AppContext:
@@ -196,6 +198,16 @@ class AppContext:
             )
         except Exception:
             ctx.learning = None
+        try:
+            from jarvis_core.windows_control.action_planner import WindowsActionPlanner
+            from jarvis_core.windows_control.reference_context import DesktopReferenceContext
+            from jarvis_windows_contracts.models import DesktopPlanLimits
+
+            ctx.desktop_planner = WindowsActionPlanner(DesktopPlanLimits())
+            ctx.desktop_refs = DesktopReferenceContext()
+        except Exception:
+            ctx.desktop_planner = None
+            ctx.desktop_refs = None
         ctx.effective_modes = {
             "audio": str(audio_services.get("mode") or "unknown"),
             "windows": os.environ.get("JARVIS_WINDOWS_MODE")
@@ -740,6 +752,35 @@ class AppContext:
             "mode": "fake",
         }
 
+    def _resolve_desktop_pronoun(self, text: str, *, session_id: str | None = None) -> dict[str, Any] | None:
+        """Resolve 'ese botón' against DesktopReferenceContext. Never invent coordinates."""
+        del session_id  # reserved for future audit linkage
+        if self.desktop_refs is None:
+            return {"ambiguous": True}
+        hit = self.desktop_refs.resolve_pronoun()
+        if hit is None:
+            return {"ambiguous": True, "error_code": "AMBIGUOUS_DESKTOP_REFERENCE"}
+        el = hit.get("element") or {}
+        if not isinstance(el, dict):
+            return {"ambiguous": True}
+        window_id = el.get("window_ref") or self.desktop_refs.active_window_id
+        if not window_id:
+            return {"ambiguous": True}
+        selector = el.get("selector") or {
+            "automation_id": el.get("automation_id"),
+            "control_type": el.get("control_type"),
+            "name": el.get("name"),
+        }
+        return {
+            "ambiguous": False,
+            "confidence": hit.get("confidence") or 0.9,
+            "tool_id": "ui.invoke",
+            "arguments": {
+                "window_id": window_id,
+                "selector": selector,
+            },
+        }
+
     def create_session(self) -> SessionRuntime:
         from jarvis_audio.conversation import ConversationSession
         from jarvis_audio.pipeline.engine import AudioPipeline
@@ -786,6 +827,12 @@ class AppContext:
             ),
             learned_skill_resolver=(
                 (lambda text: self.learning.try_resolve_skill(text)) if self.learning is not None else None
+            ),
+            desktop_planner=self.desktop_planner,
+            pronoun_resolver=(
+                (lambda text: self._resolve_desktop_pronoun(text, session_id=session_id))
+                if self.desktop_refs is not None
+                else None
             ),
         )
         from jarvis_audio_contracts.response_style import ResponseStylePolicy
@@ -858,6 +905,26 @@ class AppContext:
             async def _submit(sid: str, **kwargs):
                 return await self.submit_tool(sid, **kwargs)
 
+            async def _resolve_window_id(app_id: str) -> str | None:
+                if self.windows is None:
+                    return None
+                listed = await self.windows.list_windows({})
+                for w in listed.get("windows") or []:
+                    if w.get("executable_id") == app_id:
+                        return w.get("window_id")
+                risk_map = getattr(self.registry, "risk_map", lambda: {})()
+                opened = await self.submit_tool(
+                    session_id,
+                    tool_id="app.open",
+                    arguments={"executable_id": app_id},
+                    expected_risk=risk_map.get("app.open") or RiskLevel.L1,
+                )
+                payload = getattr(opened, "result", None) or {}
+                if isinstance(payload, dict):
+                    return payload.get("window_id")
+                return None
+
+            self.learning.executor.resolve_window_id = _resolve_window_id
             receipt, paused = await self.learning.executor.run(
                 skill,
                 session_id=session_id,
@@ -985,8 +1052,82 @@ class AppContext:
                     return None
                 return await _run_learned_skill(skill)
 
+            if routed.route == "desktop_plan":
+                from jarvis_contracts.enums import RiskLevel
+                from jarvis_windows_contracts.errors import WindowsErrorCode
+
+                plan = None
+                if self.desktop_planner is not None and routed.plan_id:
+                    plan = self.desktop_planner.get(routed.plan_id)
+                if plan is None and routed.desktop_plan:
+                    # Plan dict without live object (shouldn't happen, but safe)
+                    return {
+                        "status": "failed",
+                        "route": "desktop_plan",
+                        "speak_text": "No pude recuperar el plan.",
+                        "reason_code": "desktop_plan_missing",
+                    }
+                if plan is not None and plan.status == "rejected":
+                    return {
+                        "status": "failed",
+                        "route": "desktop_plan",
+                        "speak_text": "Esa secuencia es demasiado compleja.",
+                        "reason_code": WindowsErrorCode.DESKTOP_PLAN_TOO_COMPLEX.value,
+                        "plan": plan.to_dict(),
+                    }
+
+                risk_map = getattr(self.registry, "risk_map", lambda: {})()
+
+                async def _submit(sid: str, **kwargs):
+                    return await self.submit_tool(sid, **kwargs)
+
+                async def _resolve_window_id(app_id: str | None) -> str | None:
+                    if not app_id or self.windows is None:
+                        return None
+                    # Prefer already open window
+                    listed = await self.windows.list_windows({"name_contains": None})
+                    for w in listed.get("windows") or []:
+                        if w.get("executable_id") == app_id:
+                            return w.get("window_id")
+                    # Open if needed
+                    from jarvis_contracts.enums import RiskLevel as RL
+
+                    opened = await self.submit_tool(
+                        session_id,
+                        tool_id="app.open",
+                        arguments={"executable_id": app_id},
+                        expected_risk=risk_map.get("app.open") or RL.L1,
+                    )
+                    payload = getattr(opened, "result", None) or {}
+                    if isinstance(payload, dict) and payload.get("window_id"):
+                        if self.desktop_refs is not None:
+                            self.desktop_refs.remember_window(payload["window_id"], app_id)
+                        return payload["window_id"]
+                    return None
+
+                assert plan is not None
+                outcome = await self.desktop_planner.execute(
+                    plan,
+                    session_id=session_id,
+                    submit_tool=_submit,
+                    resolve_window_id=_resolve_window_id,
+                    risk_map=risk_map,
+                )
+                last_routing["tool_result_status"] = outcome.get("status")
+                last_routing["plan_id"] = plan.plan_id
+                return outcome
+
             if routed.route != "fast_path" or not routed.tool_id:
                 return None
+            if routed.reason_code == "AMBIGUOUS_DESKTOP_REFERENCE":
+                return {
+                    "status": "ambiguous",
+                    "route": "fast_path",
+                    "intent": intent_val,
+                    "speak_text": routed.speak or "¿A cuál te refieres?",
+                    "reason_code": routed.reason_code,
+                    "error_code": "AMBIGUOUS_DESKTOP_REFERENCE",
+                }
             if routed.confidence < router.confidence_threshold:
                 last_routing["reason_code"] = "low_confidence_ai_fallback"
                 return None

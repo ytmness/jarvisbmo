@@ -20,6 +20,7 @@ class IntentCategory(StrEnum):
     SLEEP = "SLEEP"
     INTERRUPT = "INTERRUPT"
     LEARNED = "LEARNED"
+    DESKTOP_PLAN = "DESKTOP_PLAN"
     UNKNOWN = "UNKNOWN"
 
 
@@ -38,6 +39,8 @@ class IntentDecision(BaseModel):
     speak: str | None = None
     style_class: str = "command"  # command | factual | research | developer | error | conversation
     skill_id: str | None = None
+    plan_id: str | None = None
+    desktop_plan: dict[str, Any] | None = None
 
 
 _APP_ALIASES = {
@@ -90,6 +93,16 @@ _SLEEP_RE = re.compile(
     r"ya\s+no\s+te\s+necesito|cierra\s+(?:la\s+)?conversaci[oó]n|duerme(?:te)?|cerrar\s+conversaci[oó]n)",
     re.I,
 )
+_PRONOUN_RE = re.compile(
+    r"\b(?:pulsa|presiona|haz\s+clic\s+en|invoca|activa)\s+(?:ese|esa|eso|aquel|aquella)(?:\s+\w+)?\b",
+    re.I,
+)
+_DESKTOP_HINT_RE = re.compile(
+    r"\b(?:calcula|calculadora|limpia\s+calculadora|pulsa\s+(?:el\s+)?igual|"
+    r"escribe\s+.+\s+en\s+(?:el\s+)?(?:bloc|notepad)|"
+    r"abre\s+(?:la\s+)?calculadora\s+y\s+)\b",
+    re.I,
+)
 
 
 def _resolve_app_builtin(raw: str) -> str | None:
@@ -118,9 +131,13 @@ class IntentRouter:
         *,
         app_resolver: Callable[[str], str | None] | None = None,
         learned_skill_resolver: Callable[[str], dict[str, Any] | None] | None = None,
+        desktop_planner: Any | None = None,
+        pronoun_resolver: Callable[[str], dict[str, Any] | None] | None = None,
     ) -> None:
         self.app_resolver = app_resolver
         self.learned_skill_resolver = learned_skill_resolver
+        self.desktop_planner = desktop_planner
+        self.pronoun_resolver = pronoun_resolver
 
     def _resolve_app(self, raw: str) -> str | None:
         app = _resolve_app_builtin(raw)
@@ -260,6 +277,66 @@ class IntentRouter:
             )
 
         m = _OPEN_RE.search(text)
+        # Prefer multi-step desktop plans over bare app.open when the utterance
+        # includes an operation (e.g. "abre la calculadora y calcula 25 por 4").
+        if self.desktop_planner is not None and (
+            _DESKTOP_HINT_RE.search(text) or " por " in text.lower() or " m[aá]s " in text.lower()
+            or re.search(r"\b\d+\s*(?:por|x|\*|m[aá]s|\+)\s*\d+\b", text, re.I)
+        ):
+            plan = self.desktop_planner.try_plan(text)
+            if plan is not None:
+                if plan.status == "rejected":
+                    return IntentDecision(
+                        intent=IntentCategory.DESKTOP_PLAN,
+                        confidence=0.95,
+                        route="desktop_plan",
+                        needs_ai=False,
+                        ambiguity=False,
+                        speak="Esa secuencia es demasiado compleja.",
+                        reason_code="desktop_plan_too_complex",
+                        style_class="error",
+                        plan_id=plan.plan_id,
+                        desktop_plan=plan.to_dict(),
+                    )
+                speak = plan.steps[0].speak if plan.steps else "Listo."
+                return IntentDecision(
+                    intent=IntentCategory.DESKTOP_PLAN,
+                    confidence=0.94,
+                    route="desktop_plan",
+                    needs_ai=False,
+                    speak=speak,
+                    reason_code="desktop_plan",
+                    style_class="command",
+                    plan_id=plan.plan_id,
+                    desktop_plan=plan.to_dict(),
+                )
+
+        if _PRONOUN_RE.search(text) and self.pronoun_resolver is not None:
+            grounded = self.pronoun_resolver(text)
+            if grounded is None or grounded.get("ambiguous"):
+                return IntentDecision(
+                    intent=IntentCategory.LOCAL_CONTROL,
+                    confidence=0.9,
+                    route="fast_path",
+                    needs_ai=False,
+                    ambiguity=True,
+                    speak="¿A cuál te refieres?",
+                    reason_code="AMBIGUOUS_DESKTOP_REFERENCE",
+                    style_class="conversation",
+                )
+            return IntentDecision(
+                intent=IntentCategory.LOCAL_CONTROL,
+                confidence=float(grounded.get("confidence") or 0.9),
+                route="fast_path",
+                tool_id=grounded.get("tool_id") or "ui.invoke",
+                arguments=dict(grounded.get("arguments") or {}),
+                parsed_arguments=dict(grounded.get("arguments") or {}),
+                needs_ai=False,
+                speak="Listo.",
+                reason_code="pronoun_grounded",
+                style_class="command",
+            )
+
         if m:
             app = self._resolve_app(m.group(1))
             if app:
