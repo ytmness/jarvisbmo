@@ -773,6 +773,116 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
         )
         return result.model_dump(mode="json")
 
+    # --- Phase 12: desktop action plans + grounding ---
+    @app.post("/v1/windows/actions/plan")
+    async def windows_actions_plan(body: dict[str, Any], session_id: str = Depends(require_session)) -> dict[str, Any]:
+        del session_id
+        text = str(body.get("text") or body.get("utterance") or "")
+        if ctx.desktop_planner is None:
+            return {"error_code": "desktop_planner_unavailable"}
+        plan = ctx.desktop_planner.try_plan(text)
+        if plan is None:
+            return {"plan": None, "status": "no_match"}
+        return {"plan": plan.to_dict(), "status": plan.status}
+
+    @app.post("/v1/windows/actions/{plan_id}/execute")
+    async def windows_actions_execute(plan_id: str, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.desktop_planner is None or ctx.windows is None:
+            return {"error_code": "desktop_planner_unavailable"}
+        plan = ctx.desktop_planner.get(plan_id)
+        if plan is None:
+            return {"error_code": "plan_not_found", "plan_id": plan_id}
+        risk_map = getattr(ctx.registry, "risk_map", lambda: {})()
+
+        async def _submit(sid: str, **kwargs):
+            return await ctx.submit_tool(sid, **kwargs)
+
+        async def _resolve_window_id(app_id: str | None) -> str | None:
+            if not app_id:
+                return None
+            listed = await ctx.windows.list_windows({})
+            for w in listed.get("windows") or []:
+                if w.get("executable_id") == app_id:
+                    return w.get("window_id")
+            opened = await ctx.submit_tool(
+                session_id,
+                tool_id="app.open",
+                arguments={"executable_id": app_id},
+                expected_risk=risk_map.get("app.open") or RiskLevel.L1,
+            )
+            payload = getattr(opened, "result", None) or {}
+            return payload.get("window_id") if isinstance(payload, dict) else None
+
+        return await ctx.desktop_planner.execute(
+            plan,
+            session_id=session_id,
+            submit_tool=_submit,
+            resolve_window_id=_resolve_window_id,
+            risk_map=risk_map,
+        )
+
+    @app.get("/v1/windows/actions/{plan_id}")
+    async def windows_actions_get(plan_id: str, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        del session_id
+        if ctx.desktop_planner is None:
+            return {"error_code": "desktop_planner_unavailable"}
+        plan = ctx.desktop_planner.get(plan_id)
+        if plan is None:
+            return {"error_code": "plan_not_found", "plan_id": plan_id}
+        return {"plan": plan.to_dict()}
+
+    @app.post("/v1/windows/ground")
+    async def windows_ground(body: dict[str, Any], session_id: str = Depends(require_session)) -> dict[str, Any]:
+        """Correlate a VisualObservation / referenced_name against UIA — never accepts coordinates as action."""
+        del session_id
+        if any(k in body for k in ("x", "y", "coords", "coordinates", "click_point")):
+            return {
+                "error_code": "ACTION_NOT_ALLOWED",
+                "message": "coordinates are never accepted as desktop action input",
+            }
+        referenced = body.get("referenced_name") or body.get("text")
+        window_id = body.get("window_id")
+        vision = getattr(ctx, "vision", None)
+        grounded = None
+        if vision is not None and hasattr(vision, "grounding"):
+            try:
+                grounded = await vision.grounding.ground(
+                    referenced_name=referenced,
+                    window_id=window_id,
+                    observation=body.get("observation"),
+                )
+            except Exception as exc:  # noqa: BLE001
+                return {"error_code": "grounding_failed", "message": str(exc)}
+        elif vision is not None and hasattr(vision, "ground"):
+            try:
+                grounded = await vision.ground(body)
+            except Exception as exc:  # noqa: BLE001
+                return {"error_code": "grounding_failed", "message": str(exc)}
+        else:
+            # Fallback: store / return unresolved reference context only
+            grounded = {
+                "grounded": False,
+                "referenced_name": referenced,
+                "window_id": window_id,
+                "message": "VisualGroundingService unavailable; UIA-only resolve via /uia endpoints",
+            }
+        if ctx.desktop_refs is not None and isinstance(grounded, dict):
+            if grounded.get("element_ref"):
+                ctx.desktop_refs.remember_grounded([grounded])
+                ctx.desktop_refs.remember_resolved(grounded.get("element_ref"))
+            if window_id:
+                ctx.desktop_refs.remember_window(window_id, body.get("application_id"))
+        if hasattr(grounded, "model_dump"):
+            return grounded.model_dump(mode="json")
+        return grounded if isinstance(grounded, dict) else {"result": grounded}
+
+    @app.get("/v1/windows/desktop-capabilities")
+    async def windows_desktop_capabilities(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        del session_id
+        from jarvis_core.diagnostics.capability_registry import build_capability_registry
+
+        return build_capability_registry(ctx).desktop_capabilities()
+
     # --- Memory Phase 5 (wrappers → ToolBroker) ---
     @app.get("/v1/memory/status")
     async def memory_status(session_id: str = Depends(require_session)) -> dict[str, Any]:

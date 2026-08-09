@@ -286,6 +286,18 @@ def main(argv: list[str] | None = None) -> None:
     p_se.add_argument("skill_id")
     sub.add_parser("learning-status")
     sub.add_parser("vocabulary")
+    p_uir = sub.add_parser("ui-resolve")
+    p_uir.add_argument("window_id")
+    p_uir.add_argument("--automation-id", default=None)
+    p_uir.add_argument("--control-type", default=None)
+    p_uir.add_argument("--name", default=None)
+    p_uig = sub.add_parser("ui-ground")
+    p_uig.add_argument("--referenced-name", required=True)
+    p_uig.add_argument("--window-id", default=None)
+    p_dp = sub.add_parser("desktop-plan")
+    p_dp.add_argument("text")
+    p_dp.add_argument("--execute", action="store_true")
+    sub.add_parser("desktop-capabilities")
 
     args = parser.parse_args(argv)
     client = DiagClient(args.base)
@@ -385,8 +397,49 @@ def main(argv: list[str] | None = None) -> None:
             print(json.dumps(client._get("/v1/learning/status"), indent=2))
         elif args.cmd == "vocabulary":
             print(json.dumps(client._get("/v1/learning/vocabulary"), indent=2))
+        elif args.cmd == "ui-resolve":
+            selector = {
+                k: v
+                for k, v in {
+                    "automation_id": args.automation_id,
+                    "control_type": args.control_type,
+                    "name": args.name,
+                }.items()
+                if v
+            }
+            print(
+                json.dumps(
+                    client.request_send(
+                        "ui.find",
+                        "L0",
+                        json.dumps({"window_id": args.window_id, "selector": selector}),
+                    ),
+                    indent=2,
+                )
+            )
+        elif args.cmd == "ui-ground":
+            body = {"referenced_name": args.referenced_name}
+            if args.window_id:
+                body["window_id"] = args.window_id
+            print(json.dumps(client._post("/v1/windows/ground", body), indent=2))
+        elif args.cmd == "desktop-plan":
+            planned = client._post("/v1/windows/actions/plan", {"text": args.text})
+            print(json.dumps(planned, indent=2))
+            if args.execute and planned.get("plan", {}).get("plan_id"):
+                print(
+                    json.dumps(
+                        client._post(
+                            f"/v1/windows/actions/{planned['plan']['plan_id']}/execute",
+                            timeout=180.0,
+                        ),
+                        indent=2,
+                    )
+                )
+        elif args.cmd == "desktop-capabilities":
+            print(json.dumps(client._get("/v1/windows/desktop-capabilities"), indent=2))
         elif args.cmd == "cursor-status":
             print(json.dumps(client._get("/v1/ai/status"), indent=2))
+
         elif args.cmd == "cursor-auth-check":
             st = client._get("/v1/ai/status")
             print(json.dumps({"auth": st.get("auth"), "available": st.get("available"), "mode": st.get("mode")}, indent=2))
