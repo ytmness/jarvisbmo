@@ -119,6 +119,9 @@ markers = [
   "conversation_cursor_real: conversational path with real Cursor after credential rotation (deselected by default)",
   "learned_skills_real: teach/execute learned skills against real Calculator/Notepad (deselected by default)",
   "application_enrollment_real: enroll an innocuous local app into ExecutableRegistry (deselected by default)",
+  "desktop_actions_real: real Calculator/Notepad UIA desktop action sequences (deselected by default)",
+  "visual_grounding_real: local visual grounding fixture without Cursor (deselected by default)",
+  "cursor_visual_grounding_real: visual grounding via Cursor after credential rotation (deselected by default)",
   "optional: optional security/network checks that still run in the default suite",
 ]
-addopts = "-m \"not hardware and not cursor_real and not windows_real and not memory_real and not obsidian_real and not graphify_real and not developer_real and not cursor_developer_real and not browser_real and not vision_real and not wgc_real and not cursor_vision_real and not cursor_vision_capability_real and not conversational_real and not conversation_cursor_real and not learned_skills_real and not application_enrollment_real\""
+addopts = "-m \"not hardware and not cursor_real and not windows_real and not memory_real and not obsidian_real and not graphify_real and not developer_real and not cursor_developer_real and not browser_real and not vision_real and not wgc_real and not cursor_vision_real and not cursor_vision_capability_real and not conversational_real and not conversation_cursor_real and not learned_skills_real and not application_enrollment_real and not desktop_actions_real and not visual_grounding_real and not cursor_visual_grounding_real\""
