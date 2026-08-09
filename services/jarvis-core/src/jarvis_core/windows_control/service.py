@@ -232,7 +232,7 @@ class WindowsControlService:
             UIElementResolver,
             is_sensitive_for_set_value,
         )
-        from jarvis_windows_contracts.models import ActionResultSemantics, map_verification_to_semantics
+        from jarvis_windows_contracts.models import ActionResultSemantics
 
         requested = _now()
         window = await self.backend.revalidate_window(self._require_window(args["window_id"]))
