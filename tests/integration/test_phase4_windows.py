@@ -79,7 +79,7 @@ async def test_open_focus_close_and_volume(ctx: AppContext) -> None:
         arguments={"target": {"kind": "window_id", "window_id": wid}},
         expected_risk=RiskLevel.L2,
         confirmation_id=first.confirmation_id,
-        user_challenge="confirmo app close_safe",
+        user_challenge="confirmo cerrar aplicacion",
         action_id=first.action_id,
     )
     assert second.status in {ToolResultStatus.COMPLETED, ToolResultStatus.PARTIAL}

@@ -86,6 +86,30 @@ class ScreenCaptureService:
                     return w
             raise VisionError(VisionErrorCode.INVALID_ARGUMENT, "hwnd not found")
 
+        if target.process_name:
+            wanted = target.process_name.lower().removesuffix(".exe")
+            windows = await self.windows_backend.list_windows(include_minimized=True)
+            matches: list[WindowRef] = []
+            for w in windows:
+                self._windows[w.window_id] = w
+                proc = (w.process_name or "").lower().removesuffix(".exe")
+                title = (w.title_sanitized or "").lower()
+                if wanted == proc or wanted in proc or wanted in title:
+                    matches.append(w)
+            if not matches:
+                raise VisionError(
+                    VisionErrorCode.INVALID_ARGUMENT,
+                    f"no window for process_name={target.process_name}",
+                )
+            matches.sort(
+                key=lambda w: (
+                    0 if (w.class_name or "") == "ApplicationFrameWindow" else 1,
+                    0 if w.foreground else 1,
+                    0 if w.visible and not w.minimized else 1,
+                )
+            )
+            return matches[0]
+
         active = await self.windows_backend.get_active_window()
         if active is None:
             raise VisionError(VisionErrorCode.INVALID_ARGUMENT, "no active window")

@@ -53,7 +53,10 @@ _APP_ALIASES = {
     "cursor": "cursor",
 }
 
-_OPEN_RE = re.compile(r"\b(?:abre|abrir|abre(?:me)?|lanza|inicia)\s+(?:la\s+|el\s+)?(.+)$", re.I)
+_OPEN_RE = re.compile(
+    r"\b(?:abre|abrir|abre(?:me)?|lanza|inicia|quebra|quierbra|quiebra|apre|abrel)\s+(?:la\s+|el\s+)?(.+)$",
+    re.I,
+)
 _CLOSE_RE = re.compile(r"\b(?:cierra|cerrar)\s+(?:la\s+|el\s+)?(.+)$", re.I)
 _FOCUS_RE = re.compile(r"\b(?:cambia(?:te)?\s+a|enfoca|foco(?:\s+en)?|ve\s+a)\s+(.+)$", re.I)
 _VOLUME_SET_RE = re.compile(
@@ -64,8 +67,21 @@ _VOLUME_UP_RE = re.compile(r"\b(?:sube|aumenta|alza)\s+(?:el\s+)?volumen(?:\s+(\
 _VOLUME_DOWN_RE = re.compile(r"\b(?:baja|reduce|disminuye)\s+(?:el\s+)?volumen(?:\s+(\d{1,3})\s*%?)?\b", re.I)
 _VOLUME_GET_RE = re.compile(r"\b(?:qu[eé]\s+volumen|volumen\s+tengo|volumen\s+actual)\b", re.I)
 _SYSTEM_RE = re.compile(
-    r"\b(?:estado\s+del?\s+sistema|system\s+status|c[oó]mo\s+est[aá]s|est[aá]s\s+(?:listo|activo)|"
+    r"\b(?:estado\s+del?\s+sistema|system\s+status|"
+    r"est[aá]s\s+(?:listo|activo)|"
     r"runtime\s+status|qu[eé]\s+backends|modo\s+de\s+arranque)\b",
+    re.I,
+)
+_GREETING_RE = re.compile(
+    r"^(?:hola(?:\s+jarvis)?|qu[eé]\s+tal(?:\s+jarvis)?|"
+    r"c[oó]mo\s+est[aá]s(?:\s+jarvis)?|"
+    r"buenos?\s+d[ií]as(?:\s+jarvis)?|buenas(?:\s+tardes|\s+noches)?(?:\s+jarvis)?)"
+    r"(?:\s*[?.!]*)?$",
+    re.I,
+)
+# Also catch compounds like "qué tal Jarvis cómo estás"
+_GREETING_LOOSE_RE = re.compile(
+    r"\b(?:hola|qu[eé]\s+tal|c[oó]mo\s+est[aá]s|buenos?\s+d[ií]as|buenas(?:\s+tardes|\s+noches)?)\b",
     re.I,
 )
 _ACTIVE_RE = re.compile(r"\b(?:qu[eé]\s+ventana|ventana\s+activa|estoy\s+usando|foreground)\b", re.I)
@@ -80,25 +96,72 @@ _MEMORY_READ_RE = re.compile(
 )
 _WEB_RE = re.compile(r"\b(?:busca|versi[oó]n\s+actual|actual(?:mente)?|en\s+internet|playwright)\b", re.I)
 _VISION_RE = re.compile(
-    r"\b(?:qu[eé]\s+(?:est[aá]s\s+)?viendo|inspecciona(?:\s+esta)?\s+ventana|qu[eé]\s+aparece|captura)\b",
+    r"\b(?:"
+    r"qu[eé]\s+(?:est[aá]s\s+)?viendo|inspecciona(?:\s+esta)?\s+ventana|qu[eé]\s+aparece|captura|"
+    r"qu[eé]\s+(?:dice|muestra|hay\s+en)\s+(?:mi\s+)?ventana|"
+    r"ventana\s+de\s+cursor|files?\s+change|"
+    r"archivos?\s+cambi|"
+    r"reconocimiento\s+(?:de\s+)?escritorio|"
+    r"lee(?:r)?\s+(?:la\s+)?ventana|"
+    r"qu[eé]\s+archivos|"
+    r"c[oó]mo\s+se\s+ve|miniatura|thumbnail|"
+    r"youtube|pantalla|"
+    r"describ[eí]|qu[eé]\s+hay\s+en\s+(?:la\s+)?(?:pantalla|ventana)"
+    r")\b",
     re.I,
+)
+_VISION_PIXEL_RE = re.compile(
+    r"(?i)\b("
+    r"c[oó]mo\s+se\s+ve|miniatura|thumbnail|describ|"
+    r"color|aspecto|imagen|foto|foto|"
+    r"qu[eé]\s+aparece\s+en|veo\s+en\s+(?:la\s+)?pantalla"
+    r")\b"
 )
 _DEV_RE = re.compile(
     r"\b(?:c[oó]mo\s+se\s+conecta|arquitectura|graphify|refactor|implementa|patch|worktree)\b",
     re.I,
 )
-_STOP_RE = re.compile(r"^(?:detente|para|basta|stop|c[aá]llate|silencio)$", re.I)
+_STOP_RE = re.compile(
+    r"(?:^|\b)(?:oye\s+|ok\s+|jarvis\s+)?(?:detente|basta|stop|c[aá]llate|calla|silencio|cancela|cancelar)"
+    r"(?:\s+ya)?\b|"
+    r"\b(?:para\s+ya|deja\s+de\s+hablar)\b|"
+    r"^(?:para)$",
+    re.I,
+)
 _SLEEP_RE = re.compile(
-    r"(?:gracias\s+jarvis|puedes\s+dormir|eso\s+es\s+todo|descansa|"
-    r"ya\s+no\s+te\s+necesito|cierra\s+(?:la\s+)?conversaci[oó]n|duerme(?:te)?|cerrar\s+conversaci[oó]n)",
+    r"(?:"
+    r"gracias\s+jarvis|"
+    r"puedes\s+(?:dormir(?:te)?|descansar)|"
+    r"eso\s+es\s+todo|"
+    r"descansa(?:r)?|"
+    r"descanse|"
+    r"ya\s+no\s+te\s+necesito|"
+    r"cierra\s+(?:la\s+)?conversaci[oó]n|"
+    r"cerrar\s+conversaci[oó]n|"
+    r"duerme(?:te)?|"
+    r"duerma(?:s)?|"
+    r"dormir(?:te|se|me)?|"
+    r"(?:vete|ve)\s+a\s+dormir|"
+    r"a\s+dormir|"
+    r"(?:entra(?:r)?|ponte|ponerte|modo)\s+(?:en\s+)?reposo|"
+    r"\breposo\b"
+    r")",
     re.I,
 )
 _PRONOUN_RE = re.compile(
     r"\b(?:pulsa|presiona|haz\s+clic\s+en|invoca|activa)\s+(?:ese|esa|eso|aquel|aquella)(?:\s+\w+)?\b",
     re.I,
 )
+_CALC_RESULT_RE = re.compile(
+    r"\b(?:dime|diga|di(?:me)?|cu[aá]l\s+es|cu[aá]nto\s+(?:dio|da|es|fue)|"
+    r"leer|lee|decirme|decir)\b.*\bresultado\b|"
+    r"\b(?:el\s+)?resultado\b|"
+    r"\bqu[eé]\s+(?:dio|sali[oó]|result[oó])\b",
+    re.I,
+)
 _DESKTOP_HINT_RE = re.compile(
-    r"\b(?:calcula|calculadora|limpia\s+calculadora|pulsa\s+(?:el\s+)?igual|"
+    r"\b(?:calcula|calcular|calculadora|multiplica(?:r)?|suma(?:r)?|resta(?:r)?|divide(?:r)?|"
+    r"limpia\s+calculadora|pulsa\s+(?:el\s+)?igual|"
     r"escribe\s+.+\s+en\s+(?:el\s+)?(?:bloc|notepad)|"
     r"abre\s+(?:la\s+)?calculadora\s+y\s+)\b",
     re.I,
@@ -133,11 +196,13 @@ class IntentRouter:
         learned_skill_resolver: Callable[[str], dict[str, Any] | None] | None = None,
         desktop_planner: Any | None = None,
         pronoun_resolver: Callable[[str], dict[str, Any] | None] | None = None,
+        last_calc_result_getter: Callable[[], str | None] | None = None,
     ) -> None:
         self.app_resolver = app_resolver
         self.learned_skill_resolver = learned_skill_resolver
         self.desktop_planner = desktop_planner
         self.pronoun_resolver = pronoun_resolver
+        self.last_calc_result_getter = last_calc_result_getter
 
     def _resolve_app(self, raw: str) -> str | None:
         app = _resolve_app_builtin(raw)
@@ -160,7 +225,7 @@ class IntentRouter:
                 style_class="conversation",
             )
 
-        if _STOP_RE.match(text):
+        if _STOP_RE.search(text):
             return IntentDecision(
                 intent=IntentCategory.INTERRUPT,
                 confidence=1.0,
@@ -181,6 +246,39 @@ class IntentRouter:
                 speak="Descanso.",
                 reason_code="sleep",
                 style_class="command",
+            )
+
+        if _CALC_RESULT_RE.search(text) and self.last_calc_result_getter is not None:
+            value = self.last_calc_result_getter()
+            if value:
+                return IntentDecision(
+                    intent=IntentCategory.LOCAL_CONTROL,
+                    confidence=0.95,
+                    route="fast_path",
+                    tool_id=None,
+                    needs_ai=False,
+                    speak=f"El resultado es {value}.",
+                    reason_code="calc_result_recall",
+                    style_class="factual",
+                )
+
+        # Greetings: local friendly ack — do NOT map "cómo estás" to system diagnostics.
+        if _GREETING_RE.match(text) or (
+            _GREETING_LOOSE_RE.search(text)
+            and len(text.split()) <= 10
+            and not _OPEN_RE.search(text)
+            and not _VOLUME_SET_RE.search(text)
+            and not _DESKTOP_HINT_RE.search(text)
+        ):
+            return IntentDecision(
+                intent=IntentCategory.CONVERSATION,
+                confidence=0.95,
+                route="fast_path",
+                tool_id=None,
+                needs_ai=False,
+                speak="Bien, aquí estoy. ¿En qué te ayudo?",
+                reason_code="greeting",
+                style_class="conversation",
             )
 
         m = _VOLUME_UP_RE.search(text)
@@ -280,8 +378,8 @@ class IntentRouter:
         # Prefer multi-step desktop plans over bare app.open when the utterance
         # includes an operation (e.g. "abre la calculadora y calcula 25 por 4").
         if self.desktop_planner is not None and (
-            _DESKTOP_HINT_RE.search(text) or " por " in text.lower() or " m[aá]s " in text.lower()
-            or re.search(r"\b\d+\s*(?:por|x|\*|m[aá]s|\+)\s*\d+\b", text, re.I)
+            _DESKTOP_HINT_RE.search(text)
+            or re.search(r"\b\d+\s*(?:por|x|\*|veces|m[aá]s|\+|menos|\-|entre|/|÷)\s*\d+\b", text, re.I)
         ):
             plan = self.desktop_planner.try_plan(text)
             if plan is not None:
@@ -371,8 +469,14 @@ class IntentRouter:
                     confidence=0.9,
                     route="fast_path",
                     tool_id="app.close_safe",
-                    arguments={"executable_id": app},
-                    parsed_arguments={"executable_id": app},
+                    arguments={
+                        "executable_id": app,
+                        "target": {"kind": "executable_id", "executable_id": app},
+                    },
+                    parsed_arguments={
+                        "executable_id": app,
+                        "target": {"kind": "executable_id", "executable_id": app},
+                    },
                     needs_ai=False,
                     speak="De acuerdo.",
                     reason_code="app_close",
@@ -429,13 +533,34 @@ class IntentRouter:
             )
 
         if _VISION_RE.search(text):
+            needs_pixels = bool(_VISION_PIXEL_RE.search(text))
+            args: dict[str, Any] = {
+                "purpose": text[:480],
+                "include_uia": True,
+                # Thumbnail / "cómo se ve" needs pixels; UIA cannot describe YouTube art.
+                "release_to_ai": needs_pixels,
+                "run_grounding": False,
+            }
+            low = text.lower()
+            if "cursor" in low:
+                args["process_name"] = "Cursor.exe"
+            # "estoy viendo" / YouTube: leave target empty → ventana activa
+            speak = (
+                "Miro la imagen."
+                if needs_pixels
+                else "Miro la ventana."
+            )
             return IntentDecision(
                 intent=IntentCategory.VISION,
-                confidence=0.8,
-                route="cursor",
-                needs_ai=True,
-                reason_code="vision",
-                style_class="research",
+                confidence=0.9,
+                route="fast_path",
+                tool_id="vision.inspect",
+                arguments=args,
+                parsed_arguments=dict(args),
+                needs_ai=False,
+                speak=speak,
+                reason_code="vision_inspect_pixels" if needs_pixels else "vision_inspect",
+                style_class="factual",
             )
 
         if _DEV_RE.search(text):

@@ -31,6 +31,47 @@ class PolicyContext:
     resolution_denial: str | None = None
 
 
+def build_l2_challenge(tool_id: str, arguments: dict | None = None) -> str:
+    """Speakable Spanish challenge for L2 (PERMISSIONS contextual confirmation)."""
+    args = arguments or {}
+    if tool_id == "diagnostics.require_confirmation":
+        return "confirmar"
+    if tool_id == "app.close_safe":
+        exe = args.get("executable_id")
+        target = args.get("target") if isinstance(args.get("target"), dict) else {}
+        if not exe:
+            exe = target.get("executable_id")
+        exe = str(exe or "aplicacion").lower()
+        names = {
+            "calculator": "calculadora",
+            "notepad": "bloc de notas",
+            "explorer": "explorador",
+            "cursor": "cursor",
+        }
+        return f"confirmo cerrar {names.get(exe, exe.replace('_', ' '))}"
+    if tool_id in {"obsidian.note.upsert", "obsidian.note.append"}:
+        return "confirmo guardar nota"
+    if tool_id == "action.undo":
+        return "confirmo deshacer"
+    if tool_id == "ui.set_value":
+        exe = str(args.get("executable_id") or args.get("application_id") or "").lower()
+        names = {
+            "notepad": "bloc de notas",
+            "calculator": "calculadora",
+        }
+        if exe in names:
+            return f"confirmo escribir en {names[exe]}"
+        return "confirmo escribir texto"
+    if tool_id in {"ui.invoke", "ui.select", "ui.toggle"}:
+        exe = str(args.get("executable_id") or args.get("application_id") or "").lower()
+        if exe == "notepad":
+            return "confirmo accion en bloc de notas"
+        if exe == "calculator":
+            return "confirmo accion en calculadora"
+    pretty = tool_id.replace(".", " ").replace("_", " ")
+    return f"confirmo {pretty}"
+
+
 @dataclass
 class PolicyEngine:
     confirmations: ConfirmationStore = field(default_factory=ConfirmationStore)
@@ -137,10 +178,11 @@ class PolicyEngine:
             )
 
         # L2 — confirmation required unless valid unused confirmation binding is attached.
+        # Challenges are Spanish speakable phrases (PERMISSIONS contextual confirmation).
         if context.confirmation_channel == "voice" and request.tool_id == "diagnostics.require_confirmation":
             challenge = "confirmar"
         else:
-            challenge = f"confirmo {request.tool_id.replace('.', ' ')}"
+            challenge = build_l2_challenge(request.tool_id, request.arguments)
         ttl_seconds = self.ttl_for_channel(context.confirmation_channel)
         if request.confirmation is None:
             return PolicyDecision(

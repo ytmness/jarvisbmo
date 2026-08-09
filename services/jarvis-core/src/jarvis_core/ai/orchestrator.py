@@ -388,10 +388,13 @@ class AiOrchestrator:
                     streamed = bool(getattr(self, "_streamed_speech", False))
                 except Exception:
                     streamed = False
-            if profile.tts_max_chars == 0 or len(record.response_text) <= profile.tts_max_chars:
-                from jarvis_audio_contracts.speakable import for_speech
+            from jarvis_audio_contracts.speakable import for_speech
 
-                speak_text = for_speech(record.response_text) or None
+            # Prefer spoken summary; never leave voice with "too long" if we can truncate.
+            cap = profile.tts_max_chars or 0
+            speak_text = for_speech(record.response_text, max_chars=cap) or None
+            if not speak_text:
+                speak_text = for_speech(record.response_text, max_chars=420) or "Listo."
             if streamed:
                 # Chunks already spoken during deltas; avoid double TTS.
                 speak_text = speak_text or "Listo."

@@ -60,7 +60,7 @@ async def test_voice_cases_open_volume_close_and_denials(ctx: AppContext) -> Non
         arguments={"target": {"kind": "window_id", "window_id": wid}},
         expected_risk=RiskLevel.L2,
         confirmation_id=first.confirmation_id,
-        user_challenge="confirmo app close_safe",
+        user_challenge="confirmo cerrar aplicacion",
         action_id=first.action_id,
     )
     assert second.status in {ToolResultStatus.COMPLETED, ToolResultStatus.PARTIAL}

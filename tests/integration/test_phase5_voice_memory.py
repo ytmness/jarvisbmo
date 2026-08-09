@@ -50,7 +50,7 @@ async def test_voice_save_recall_restricted_conflict(ctx: AppContext) -> None:
         arguments={"proposal_id": pid},
         expected_risk=RiskLevel.L2,
         confirmation_id=first.confirmation_id,
-        user_challenge="confirmo obsidian note upsert",
+        user_challenge="confirmo guardar nota",
         action_id=first.action_id,
     )
 
@@ -108,7 +108,7 @@ async def test_voice_save_recall_restricted_conflict(ctx: AppContext) -> None:
         arguments={"proposal_id": prop2.result["proposal"]["proposal_id"]},
         expected_risk=RiskLevel.L2,
         confirmation_id=conf.confirmation_id,
-        user_challenge="confirmo obsidian note upsert",
+        user_challenge="confirmo guardar nota",
         action_id=conf.action_id,
     )
     assert done.result is not None

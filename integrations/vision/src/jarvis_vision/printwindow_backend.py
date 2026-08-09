@@ -74,7 +74,9 @@ class Win32PrintWindowCaptureBackend:
         return result
 
     def _capture_sync(self, hwnd: int, max_dimension: int) -> tuple[bytes, int, int]:
-        import win32con
+        import ctypes
+        from ctypes import wintypes
+
         import win32gui
         import win32ui
 
@@ -93,15 +95,27 @@ class Win32PrintWindowCaptureBackend:
                 "empty window rect",
             )
 
+        # win32gui.PrintWindow is missing in some pywin32 builds — use user32 via ctypes.
+        print_window = ctypes.windll.user32.PrintWindow
+        print_window.argtypes = [wintypes.HWND, wintypes.HDC, wintypes.UINT]
+        print_window.restype = wintypes.BOOL
+
         hwnd_dc = win32gui.GetWindowDC(hwnd)
+        mfc_dc = None
+        save_dc = None
+        bitmap = None
         try:
             mfc_dc = win32ui.CreateDCFromHandle(hwnd_dc)
             save_dc = mfc_dc.CreateCompatibleDC()
             bitmap = win32ui.CreateBitmap()
             bitmap.CreateCompatibleBitmap(mfc_dc, width, height)
             save_dc.SelectObject(bitmap)
-
-            if win32gui.PrintWindow(hwnd, save_dc.GetSafeHdc(), PW_RENDERFULLCONTENT) == 0:
+            hdc = save_dc.GetSafeHdc()
+            ok = print_window(int(hwnd), int(hdc), PW_RENDERFULLCONTENT)
+            if not ok:
+                # Flag 2 unsupported on some DWM paths — retry classic PrintWindow.
+                ok = print_window(int(hwnd), int(hdc), 0)
+            if not ok:
                 raise VisionError(
                     VisionErrorCode.CAPTURE_BACKEND_UNSUPPORTED_FOR_WINDOW,
                     "PrintWindow failed",
@@ -109,6 +123,21 @@ class Win32PrintWindowCaptureBackend:
 
             bmpstr = bitmap.GetBitmapBits(True)
         finally:
+            try:
+                if bitmap is not None:
+                    win32gui.DeleteObject(bitmap.GetHandle())
+            except Exception:
+                pass
+            try:
+                if save_dc is not None:
+                    save_dc.DeleteDC()
+            except Exception:
+                pass
+            try:
+                if mfc_dc is not None:
+                    mfc_dc.DeleteDC()
+            except Exception:
+                pass
             win32gui.ReleaseDC(hwnd, hwnd_dc)
 
         rgba = bytearray(len(bmpstr))
@@ -124,32 +153,7 @@ class Win32PrintWindowCaptureBackend:
             scale = max_dimension / max(width, height)
             out_w = max(1, int(width * scale))
             out_h = max(1, int(height * scale))
-            try:
-                save_dc.SetStretchBltMode(win32con.HALFTONE)
-                scaled_dc = mfc_dc.CreateCompatibleDC()
-                scaled_bmp = win32ui.CreateBitmap()
-                scaled_bmp.CreateCompatibleBitmap(mfc_dc, out_w, out_h)
-                scaled_dc.SelectObject(scaled_bmp)
-                scaled_dc.StretchBlt(
-                    (0, 0),
-                    (out_w, out_h),
-                    save_dc,
-                    (0, 0),
-                    (width, height),
-                    win32con.SRCCOPY,
-                )
-                scaled_str = scaled_bmp.GetBitmapBits(True)
-                rgba = bytearray(len(scaled_str))
-                for i in range(0, len(scaled_str), 4):
-                    b, g, r = scaled_str[i], scaled_str[i + 1], scaled_str[i + 2]
-                    rgba[i] = r
-                    rgba[i + 1] = g
-                    rgba[i + 2] = b
-                    rgba[i + 3] = 255
-            except Exception:
-                rgba = bytearray(
-                    resize_rgba_nearest(bytes(rgba), width, height, out_w, out_h)
-                )
+            rgba = bytearray(resize_rgba_nearest(bytes(rgba), width, height, out_w, out_h))
 
         if is_mostly_black(bytes(rgba), width=out_w, height=out_h):
             raise VisionError(

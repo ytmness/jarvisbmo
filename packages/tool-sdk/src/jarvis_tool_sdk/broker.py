@@ -244,7 +244,13 @@ class ToolBroker:
                             error_code = payload.get("error_code") or "ACTION_UNVERIFIED"
                             error_message = "Action verification did not confirm success"
                         elif payload.get("error_code") and not payload.get("receipt"):
-                            raise RuntimeError(str(payload.get("error_code")))
+                            # Preserve domain error codes (e.g. UIA_ELEMENT_NOT_FOUND)
+                            # instead of wrapping as INTERNAL_ERROR via raise.
+                            status = ToolResultStatus.PARTIAL
+                            error_code = str(payload.get("error_code"))
+                            error_message = str(
+                                payload.get("error_message") or payload.get("error_code")
+                            )
             result = self._result(
                 request,
                 started,

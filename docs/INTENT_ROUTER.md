@@ -14,7 +14,7 @@ Clasificar el transcript **antes** de invocar Cursor. Reduce latencia y gasto en
 | `LOCAL_CONTROL` | Apps, ventanas, volumen |
 | `MEMORY` | Obsidian search / write intent |
 | `WEB` | Búsqueda / hechos web → Browser Plane vía AI |
-| `VISION` | Inspección visual → `vision.inspect` vía AI/policy |
+| `VISION` | Inspección visual → `vision.inspect` (UIA-first fast path; imagen/AI solo si UIA no basta y policy lo permite) |
 | `DEVELOPER` | Código / Graphify / patches |
 | `CONVERSATION` | Charla general |
 | `SYSTEM` | Meta / sistema |
@@ -36,8 +36,9 @@ Umbral orientativo: `confidence_threshold = 0.85` para caminos deterministas fue
 4. Volumen / ventana activa / lista → `fast_path`  
 5. Abrir/cerrar/enfocar app con alias resuelto → `fast_path`  
 6. Memoria lectura con query → `obsidian.search` fast path; escritura → `cursor`  
-7. Visión / developer / web → `cursor` (+ `needs_ai`)  
-8. Resto conversacional → `cursor`
+7. Visión (Cursor/archivos/ventana) → `vision.inspect` fast path (`release_to_ai=false`)  
+8. Developer / web → `cursor` (+ `needs_ai`)  
+9. Resto conversacional → `cursor`
 
 Aliases locales mínimos: calculator, notepad, explorer, cursor (+ español).
 

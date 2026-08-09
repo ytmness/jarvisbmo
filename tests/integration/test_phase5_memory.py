@@ -51,7 +51,7 @@ async def test_propose_confirm_search_and_undo(ctx: AppContext) -> None:
         arguments={"proposal_id": proposal_id},
         expected_risk=RiskLevel.L2,
         confirmation_id=first.confirmation_id,
-        user_challenge="confirmo obsidian note upsert",
+        user_challenge="confirmo guardar nota",
         action_id=first.action_id,
     )
     assert second.status in {ToolResultStatus.COMPLETED, ToolResultStatus.PARTIAL}
@@ -80,7 +80,7 @@ async def test_propose_confirm_search_and_undo(ctx: AppContext) -> None:
         arguments={"action_id": action_id},
         expected_risk=RiskLevel.L2,
         confirmation_id=undo_first.confirmation_id,
-        user_challenge="confirmo action undo",
+        user_challenge="confirmo deshacer",
         action_id=undo_first.action_id,
     )
     assert undo.status in {ToolResultStatus.COMPLETED, ToolResultStatus.PARTIAL}
@@ -126,7 +126,7 @@ async def test_conflict_on_stale_hash(ctx: AppContext) -> None:
         arguments={"proposal_id": proposal_id},
         expected_risk=RiskLevel.L2,
         confirmation_id=first.confirmation_id,
-        user_challenge="confirmo obsidian note upsert",
+        user_challenge="confirmo guardar nota",
         action_id=first.action_id,
     )
     assert second.result is not None

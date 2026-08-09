@@ -1,10 +1,12 @@
 from __future__ import annotations
 
 import asyncio
-import pythoncom
-import win32com.client
+import threading
 from datetime import datetime, timezone
 from pathlib import Path
+
+import pythoncom
+import win32com.client
 
 from jarvis_audio_contracts.models import SpeechRequest, SpeechResult, SpeechStatus, utc_now
 
@@ -14,7 +16,8 @@ class WindowsSapiSpeech:
 
     def __init__(self, preferred_language: str = "es-MX") -> None:
         self.preferred_language = preferred_language
-        self._stop = asyncio.Event()
+        # Cross-thread cancel: speak() runs in asyncio.to_thread; asyncio.Event is not safe there.
+        self._stop = threading.Event()
 
     def list_voices(self) -> list[dict]:
         pythoncom.CoInitialize()

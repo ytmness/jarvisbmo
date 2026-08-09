@@ -241,7 +241,11 @@ class ConversationSession:
             transcript = dbg.get("transcript") or turn.get("transcript") or ""
             if turn.get("barge_in"):
                 self._mirror(ConversationState.CANCELLED, reason="barge_in")
-            if turn.get("route") == "sleep" or self.sleep_matcher.is_sleep(transcript):
+            if (
+                turn.get("route") == "sleep"
+                or turn.get("barge_reason") == "sleep_keyword"
+                or self.sleep_matcher.is_sleep(transcript)
+            ):
                 await self.enter_dormant()
                 out = {**turn, "activity": self.activity, "slept": True, "turn_id": turn_id}
                 self._persist_turn(out, turn_id=turn_id)

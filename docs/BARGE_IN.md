@@ -18,12 +18,14 @@ Durante TTS, solo una **intención de interrupción** cancela la voz. Habla gen�
 
 | Parámetro | Default / política |
 |-----------|-------------------|
-| `barge_in_grace_ms` / `barge_in_initial_guard_ms` | 1500 |
+| `barge_in_grace_ms` / `barge_in_initial_guard_ms` | 900 |
 | `barge_in_min_energy` | 0.085 (0 = desactiva el energy gate) |
-| VAD barge-in | `speech_threshold` (=`start_threshold`) + boost; `silence_threshold` (=`end_threshold`); `min_speech_ms ≥ 700` |
+| VAD barge-in | `speech_threshold` (=`start_threshold`) + boost (~0.25); `silence_threshold` (=`end_threshold`); `min_speech_ms ≥ 550` |
 | `NoiseProfile` | ephemeral; calibra piso antes/durante turno — no se persiste con PCM |
 
 Durante la gracia, no se abre el micrófono de barge-in (evita eco Sabina → mic).
+
+Stop keywords (`detente`, `detenerse`, `basta`, …) y sleep (`puedes dormir`, `dormirse`, …) cancelan TTS. Sleep además lleva la sesión a `DORMANT`.
 
 ## AEC (limitación documentada)
 
@@ -42,7 +44,7 @@ Jarvis **no** implementa cancelación de eco acústica (AEC) de hardware/softwar
 4. No ejecutar tools pendientes no autorizadas.
 5. Estado conversacional → `CANCELLED` luego follow-up / listening.
 
-Sueño («puedes dormir») no es barge-in: es ruta `SLEEP` → `DORMANT`.
+Sueño («puedes dormir» / «dormirse») **también** cancela TTS por el mismo monitor (razón `sleep_keyword`) y luego entra `DORMANT`. Fuera de TTS sigue siendo ruta `SLEEP`.
 
 ## Referencias
 

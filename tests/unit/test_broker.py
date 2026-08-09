@@ -113,7 +113,7 @@ async def test_confirmation_flow(broker: ToolBroker) -> None:
                 argument_hash=argument_hash(args),
             ),
         ),
-        user_challenge="confirmo diagnostics require_confirmation",
+        user_challenge="confirmar",
     )
     assert second.status == ToolResultStatus.COMPLETED
     assert second.result == {"applied": True, "payload": "secret-ish"}

@@ -15,6 +15,20 @@ _STRUCTURAL_PURPOSE_RE = re.compile(
     r")\b"
 )
 
+_CONTENT_PURPOSE_RE = re.compile(
+    r"(?i)\b("
+    r"archivo|archivos|file|files|cambi|changed|cambio|diff|scm|"
+    r"qu[eé]\s+(?:dice|muestra|aparece|hay)|"
+    r"lee(?:r)?|lista|listado|nombres?|cursor|"
+    r"reconocimiento|escritorio|ventana"
+    r")\b"
+)
+
+_FILE_EXT_RE = re.compile(
+    r"(?i)\b([\w./\\-]+\.(?:py|ts|tsx|js|jsx|md|json|ya?ml|toml|rs|go|css|html|txt))\b"
+)
+_FILES_CHANGED_RE = re.compile(r"(?i)(\d+)\s*files?\s*changed")
+
 
 @dataclass
 class UIAContextResult:
@@ -43,6 +57,10 @@ class UIAContextBuilder:
     def purpose_is_structural(purpose: str) -> bool:
         return bool(_STRUCTURAL_PURPOSE_RE.search(purpose or ""))
 
+    @staticmethod
+    def purpose_wants_content(purpose: str) -> bool:
+        return bool(_CONTENT_PURPOSE_RE.search(purpose or ""))
+
     async def build(
         self,
         window: WindowRef,
@@ -53,10 +71,16 @@ class UIAContextBuilder:
         if not include_uia:
             return UIAContextResult(structural_only=False, uia_summary="", relevant_elements=[])
 
+        depth = self.max_depth
+        nodes_cap = self.max_nodes
+        if self.purpose_wants_content(purpose):
+            depth = max(depth, 10)
+            nodes_cap = max(nodes_cap, 500)
+
         nodes = await self.windows_backend.inspect_ui(
             window,
-            max_depth=self.max_depth,
-            max_nodes=self.max_nodes,
+            max_depth=depth,
+            max_nodes=nodes_cap,
         )
         sanitized = [self._sanitize_element(window.window_id, n) for n in nodes]
 
@@ -69,6 +93,17 @@ class UIAContextBuilder:
                     uia_summary=self._summarize(window, sanitized[:12]),
                     relevant_elements=sanitized[:12],
                     metadata={"node_count": len(nodes)},
+                )
+
+        if self.purpose_wants_content(purpose):
+            content = self._content_answer(window, sanitized, purpose)
+            if content is not None:
+                return UIAContextResult(
+                    structural_only=True,
+                    answer=content,
+                    uia_summary=self._summarize(window, sanitized[:20]),
+                    relevant_elements=sanitized[:20],
+                    metadata={"node_count": len(nodes), "content_uia": True},
                 )
 
         summary = self._summarize(window, sanitized)
@@ -101,6 +136,82 @@ class UIAContextBuilder:
                 else f"Window '{window.title_sanitized}' is not visible."
             )
         return None
+
+    def _content_answer(
+        self,
+        window: WindowRef,
+        nodes: list[UIElementRef],
+        purpose: str,
+    ) -> str | None:
+        """Speakable Spanish summary from visible UIA labels (no screenshot AI)."""
+        labels: list[str] = []
+        for n in nodes:
+            if n.sensitive:
+                continue
+            raw = (n.name or "").strip()
+            if raw:
+                labels.append(raw)
+
+        changed_n: int | None = None
+        for lab in labels:
+            m = _FILES_CHANGED_RE.search(lab)
+            if m:
+                changed_n = int(m.group(1))
+                break
+
+        files: list[str] = []
+        seen: set[str] = set()
+        for lab in labels:
+            for m in _FILE_EXT_RE.finditer(lab):
+                path = m.group(1).replace("\\", "/")
+                base = path.rsplit("/", 1)[-1]
+                key = base.lower()
+                if key in seen:
+                    continue
+                seen.add(key)
+                files.append(base)
+            if len(files) >= 12:
+                break
+
+        if not files and changed_n is None:
+            # Soft fallback: TreeItem / ListItem short names that look like paths
+            for n in nodes:
+                if n.sensitive:
+                    continue
+                ct = (n.control_type or "").lower()
+                if ct not in {"treeitem", "listitem", "text", "dataitem", "hyperlink"}:
+                    continue
+                name = (n.name or "").strip()
+                if not name or len(name) > 80:
+                    continue
+                if "/" in name or "\\" in name or name.endswith(
+                    (".py", ".ts", ".tsx", ".js", ".md", ".json")
+                ):
+                    base = name.replace("\\", "/").rsplit("/", 1)[-1]
+                    key = base.lower()
+                    if key not in seen:
+                        seen.add(key)
+                        files.append(base)
+                if len(files) >= 12:
+                    break
+
+        if not files and changed_n is None:
+            return None
+
+        title = window.title_sanitized or window.process_name or "la ventana"
+        parts: list[str] = [f"En {title}"]
+        if changed_n is not None:
+            parts.append(f"aparece un resumen de {changed_n} archivos cambiados")
+        if files:
+            shown = ", ".join(files[:8])
+            extra = len(files) - 8
+            if extra > 0:
+                parts.append(f"Veo estos nombres: {shown}, y {extra} más")
+            else:
+                parts.append(f"Veo estos nombres: {shown}")
+        elif changed_n is not None:
+            parts.append("pero no pude leer los nombres de archivo por UIA")
+        return ". ".join(parts) + "."
 
     @staticmethod
     def _sanitize_element(window_id: str, node: UIElementRef) -> UIElementRef:

@@ -15,6 +15,8 @@ class DesktopReferenceContext:
     recent_elements: list[dict[str, Any]] = field(default_factory=list)
     recent_grounded: list[dict[str, Any]] = field(default_factory=list)
     last_resolved: dict[str, Any] | None = None
+    last_calc_result: str | None = None
+    last_calc_expression: str | None = None
     updated_at: float = field(default_factory=time.monotonic)
 
     def touch(self) -> None:
@@ -30,12 +32,20 @@ class DesktopReferenceContext:
             self.recent_elements.clear()
             self.recent_grounded.clear()
             self.last_resolved = None
+            self.last_calc_result = None
+            self.last_calc_expression = None
 
     def remember_window(self, window_id: str, application_id: str | None = None) -> None:
         self.clear_if_expired()
         self.active_window_id = window_id
         if application_id:
             self.active_application_id = application_id
+        self.touch()
+
+    def remember_calc_result(self, result: str, expression: str | None = None) -> None:
+        self.clear_if_expired()
+        self.last_calc_result = result
+        self.last_calc_expression = expression
         self.touch()
 
     def remember_elements(self, elements: list[dict[str, Any]]) -> None:

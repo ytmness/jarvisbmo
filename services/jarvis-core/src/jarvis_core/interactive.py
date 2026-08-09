@@ -11,16 +11,56 @@ from pathlib import Path
 
 
 def _print_banner(status: dict) -> None:
-    print("=== Jarvis Interactive Runtime ===")
-    print(f"Startup mode: {status.get('startup_mode', 'unknown')}")
+    print("Jarvis listo.")
     backends = status.get("backends") or {}
-    for key in ("AI", "Windows", "Audio", "Memory", "Graphify", "Browser", "Vision", "Wake"):
-        print(f"  {key:10} {backends.get(key, 'unknown')}")
+    fakeish = [k for k, v in backends.items() if str(v).lower() in {"fake", "simulated"}]
+    if fakeish:
+        print(f"Aviso: backends no reales: {', '.join(fakeish)}")
     warning = status.get("warning")
     if warning:
-        print()
         print(f"!!! {warning} !!!")
-        print("Interactive session may use fake/simulated backends.")
+    print("Wake «oye Jarvis»: diferido (falta modelo local con licencia comercial).")
+    print("Sesión: escucha continua por voz · «detente» corta · «puedes dormir» cierra")
+    print("Tras dormir: Enter para volver a despertar (temporal hasta wake comercial).")
+    print()
+
+
+def _print_turn(result: dict, *, diagnostic_logs: bool) -> None:
+    debug = result.get("debug") if isinstance(result.get("debug"), dict) else {}
+    transcript = debug.get("transcript") or result.get("transcript") or ""
+    transcript_raw = debug.get("transcript_raw") or (result.get("routing") or {}).get("transcript_raw")
+    reply = (
+        debug.get("reply")
+        or result.get("speak_text")
+        or result.get("reply")
+        or ""
+    )
+    if isinstance(result.get("ai"), dict) and not reply:
+        reply = result["ai"].get("speak_text") or result["ai"].get("response_text") or ""
+    route = result.get("route") or (result.get("routing") or {}).get("route")
+    if transcript:
+        if transcript_raw and transcript_raw != transcript:
+            print(f"Tú (STT): {transcript_raw}")
+            print(f"Tú (corregido): {transcript}")
+        else:
+            print(f"Tú: {transcript}")
+    if route and not diagnostic_logs:
+        tool = result.get("tool_id") or (result.get("routing") or {}).get("tool_id")
+        reason = result.get("reason_code") or (result.get("routing") or {}).get("reason_code")
+        bits = [f"ruta={route}"]
+        if tool:
+            bits.append(f"tool={tool}")
+        if reason:
+            bits.append(f"reason={reason}")
+        print(f"  [{', '.join(bits)}]")
+    if reply:
+        print(f"Jarvis: {reply}")
+    elif result.get("status"):
+        print(f"Jarvis: ({result.get('status')}" + (f" / {route}" if route else "") + ")")
+    if diagnostic_logs:
+        print(json.dumps(result, ensure_ascii=False, default=str))
+        if result.get("routing"):
+            print(json.dumps({"routing": result.get("routing")}, ensure_ascii=False, default=str))
     print()
 
 
@@ -64,6 +104,9 @@ async def _run(
 
     if diagnostic_logs:
         os.environ.setdefault("JARVIS_VOICE_DEBUG", "1")
+    else:
+        # Keep transcripts for the human-readable line without dumping JSON.
+        os.environ.setdefault("JARVIS_VOICE_DEBUG", "1")
 
     root = Path(__file__).resolve().parents[4]
     ctx = AppContext.create(root=root, config=JarvisRuntimeConfig(environment=Environment.DEVELOPMENT))
@@ -86,26 +129,27 @@ async def _run(
     _print_banner(status)
 
     issues = _validate_runtime(ctx, caps)
-    print("Runtime validation:")
     if issues:
+        print("Validación:")
         for issue in issues:
             print(f"  - {issue}")
-    else:
-        print("  - ok")
-    print()
+        print()
 
     runtime = ctx.create_session()
     conv = runtime.conversation
     assert conv is not None
-    print(f"Session: {runtime.session_id}")
-    print(f"State: conversation={conv.activity} assistant={runtime.state_machine.state.value}")
-    print("Ready (DORMANT). Push-to-talk / wake then speak, or use --text.")
-    print("Sleep phrases: 'puedes dormir', 'eso es todo', 'gracias Jarvis'.")
+    print(f"Sesión {runtime.session_id} · DORMANT")
     print()
 
-    if auto_wake or text_turns:
-        woke = await conv.activate(source="cli", speak_ack=not bool(text_turns))
-        print(json.dumps({"wake": woke.get("status"), "conversation": conv.activity}, ensure_ascii=False))
+    # Hands-free default: wake immediately (no Enter) unless --no-auto-wake.
+    if text_turns:
+        woke = await conv.activate(source="cli", speak_ack=False)
+        if diagnostic_logs:
+            print(json.dumps({"wake": woke.get("status"), "conversation": conv.activity}, ensure_ascii=False))
+    elif auto_wake:
+        woke = await conv.activate(source="cli", speak_ack=True)
+        if diagnostic_logs:
+            print(json.dumps({"wake": woke.get("status"), "conversation": conv.activity}, ensure_ascii=False))
 
     completed = 0
     try:
@@ -114,40 +158,43 @@ async def _run(
                 if conv.activity == "DORMANT":
                     await conv.activate(source="cli", speak_ack=False)
                 result = await _text_turn(runtime, line)
-                print(json.dumps(result, ensure_ascii=False, default=str))
-                if diagnostic_logs and conv.last_routing:
-                    print(json.dumps({"routing": conv.last_routing}, ensure_ascii=False, default=str))
+                _print_turn(result, diagnostic_logs=diagnostic_logs)
                 completed += 1
                 if result.get("slept") or result.get("activity") == "DORMANT":
                     break
         else:
             while completed < turns:
                 if conv.activity == "DORMANT":
-                    print("Press Enter to activate (push-to-talk wake)…", flush=True)
+                    print("Enter para despertar (wake «oye Jarvis» aún no disponible)…", flush=True)
                     await asyncio.to_thread(sys.stdin.readline)
                     await conv.activate(source="ptt", speak_ack=True)
-                result = await conv.run_turn(source="ptt")
-                print(json.dumps(result, ensure_ascii=False, default=str))
-                if diagnostic_logs:
-                    print(
-                        json.dumps(
-                            {
-                                "routing": conv.last_routing,
-                                "latency": getattr(runtime.audio, "last_latency", None),
-                            },
-                            ensure_ascii=False,
-                            default=str,
-                        )
-                    )
+                try:
+                    result = await conv.run_turn(source="ptt")
+                except asyncio.CancelledError:
+                    print("Turno cancelado.")
+                    break
+                if diagnostic_logs and conv.last_routing:
+                    result = {
+                        **result,
+                        "routing": conv.last_routing,
+                        "latency": getattr(runtime.audio, "last_latency", None),
+                    }
+                _print_turn(result, diagnostic_logs=diagnostic_logs)
                 completed += 1
                 if result.get("slept") or result.get("activity") == "DORMANT":
-                    print("DORMANT — session sleeping.")
-                    break
+                    print("Descansando (DORMANT). Di «oye Jarvis» no está listo aún — Enter para reactivar.")
+                    # Stay in loop so Enter re-wakes without restarting the process.
+                    continue
+    except (KeyboardInterrupt, asyncio.CancelledError):
+        print("\nInterrumpido.")
     finally:
         if conv is not None:
-            await conv.enter_dormant()
+            try:
+                await conv.enter_dormant()
+            except Exception:
+                pass
             conv.stop()
-        print("Shutdown clean.")
+        print("Cerrado.")
     return 0
 
 
@@ -164,7 +211,13 @@ async def _text_turn(runtime, text: str) -> dict:
     intent_result = None
     if audio.intent_handler is not None:
         intent_result = await audio.intent_handler(text)
-    if intent_result and intent_result.get("route") in {"fast_path", "sleep", "stop"}:
+    if intent_result and intent_result.get("route") in {
+        "fast_path",
+        "sleep",
+        "stop",
+        "desktop_plan",
+        "learned_skill",
+    }:
         speak = intent_result.get("speak_text") or ""
         if speak and audio.speech is not None:
             from jarvis_audio_contracts.models import SpeechRequest
@@ -214,7 +267,12 @@ async def _text_turn(runtime, text: str) -> dict:
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="jarvis-interactive")
     parser.add_argument("--turns", type=int, default=20)
-    parser.add_argument("--auto-wake", action="store_true")
+    parser.add_argument("--auto-wake", action="store_true", default=True, help="Wake without Enter (default).")
+    parser.add_argument(
+        "--no-auto-wake",
+        action="store_true",
+        help="Require Enter before the first wake.",
+    )
     parser.add_argument(
         "--text",
         action="append",
@@ -230,16 +288,20 @@ def main(argv: list[str] | None = None) -> None:
     # Never surprise a real-feel session with silent fakes.
     if os.environ.get("JARVIS_BROWSER_MODE") == "fake" or os.environ.get("JARVIS_GRAPH_MODE") == "fake":
         print("Note: fake plane env vars detected — will show INTERACTIVE_RUNTIME_HAS_FAKE_BACKENDS if applicable.")
-    raise SystemExit(
-        asyncio.run(
+    auto_wake = bool(args.auto_wake) and not bool(args.no_auto_wake)
+    try:
+        code = asyncio.run(
             _run(
                 turns=args.turns,
-                auto_wake=args.auto_wake,
+                auto_wake=auto_wake,
                 text_turns=args.text or None,
                 diagnostic_logs=args.diagnostic_logs,
             )
         )
-    )
+    except KeyboardInterrupt:
+        print("\nInterrumpido.")
+        code = 0
+    raise SystemExit(code)
 
 
 if __name__ == "__main__":

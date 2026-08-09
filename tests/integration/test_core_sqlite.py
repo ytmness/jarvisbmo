@@ -92,7 +92,7 @@ async def test_confirmation_e2e(ctx: AppContext) -> None:
         expected_risk=RiskLevel.L2,
         action_id="act_e2e_1",
         confirmation_id=first.confirmation_id,
-        user_challenge="confirmo diagnostics require_confirmation",
+        user_challenge="confirmar",
     )
     assert second.status == ToolResultStatus.COMPLETED
 

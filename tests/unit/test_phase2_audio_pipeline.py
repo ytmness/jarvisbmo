@@ -44,32 +44,44 @@ def test_energy_vad_segments_synthetic_speech() -> None:
 
 
 @pytest.mark.parametrize(
-    ("text", "expected"),
+    ("text", "expected", "challenge"),
     [
-        ("confirmar", "accept"),
-        ("Sí, confirmar", "accept"),
-        ("confirma", "accept"),
-        ("cancelar", "reject"),
-        ("no, cancelar", "reject"),
-        ("rechazar", "reject"),
-        ("tal vez", "ambiguous"),
-        ("confirmo diagnostics require_confirmation", "ambiguous"),
+        ("confirmar", "accept", None),
+        ("Sí, confirmar", "accept", None),
+        ("confirma", "accept", None),
+        ("sí", "accept", "confirmar"),
+        ("vale", "accept", "confirmar"),
+        ("ok", "accept", "confirmar"),
+        ("dale", "accept", "confirmar"),
+        ("sí", "ambiguous", "confirmo cerrar calculadora"),
+        ("confirmo cerrar calculadora", "accept", "confirmo cerrar calculadora"),
+        ("Confirmo App Close Safe", "accept", "confirmo cerrar calculadora"),
+        ("confirmo cerrar", "accept", "confirmo cerrar calculadora"),
+        ("cancelar", "reject", "confirmo cerrar calculadora"),
+        ("no, cancelar", "reject", None),
+        ("rechazar", "reject", None),
+        ("no", "reject", None),
+        ("tal vez", "ambiguous", None),
+        ("confirmo diagnostics require_confirmation", "ambiguous", None),
     ],
 )
-def test_voice_confirmation_grammar(text: str, expected: str) -> None:
-    assert VoiceConfirmationMatcher().classify(text) == expected
+def test_voice_confirmation_grammar(text: str, expected: str, challenge: str | None) -> None:
+    assert VoiceConfirmationMatcher().classify(text, expected_challenge=challenge) == expected
 
 
-def test_voice_stop_matcher_keywords() -> None:
-    from jarvis_audio.voice_confirm import VoiceStopMatcher
+def test_voice_sleep_matcher_conjugations_and_reposo() -> None:
+    from jarvis_audio.voice_confirm import VoiceSleepMatcher
 
-    matcher = VoiceStopMatcher()
-    assert matcher.is_stop("detente")
-    assert matcher.is_stop("Para ya")
-    assert matcher.is_stop("deja de hablar")
-    assert matcher.is_stop("para")
-    assert not matcher.is_stop("me parece bien")
-    assert not matcher.is_stop("para mañana vamos")
+    sleep = VoiceSleepMatcher()
+    assert sleep.is_sleep("puedes dormir")
+    assert sleep.is_sleep("Jarvis duerma")
+    assert sleep.is_sleep("que te duermas")
+    assert sleep.is_sleep("entra en reposo")
+    assert sleep.is_sleep("modo reposo")
+    assert sleep.is_sleep("ve a dormir")
+    assert sleep.is_sleep("a dormir")
+    assert not sleep.is_sleep("abre la calculadora")
+    assert not sleep.is_sleep("multiplica 25 por 30")
 
 
 @pytest.mark.asyncio
@@ -197,6 +209,28 @@ async def test_explicit_cap_still_truncates() -> None:
 
 
 @pytest.mark.asyncio
+async def test_missing_speak_text_falls_back_to_truncated_response() -> None:
+    long_reply = ("Linea de detalle larga. " * 80).strip()
+    pipe, _, speech = _voice_pipeline(_turn_frames(), barge_in=False)
+
+    async def ai_ask(prompt: str) -> dict:
+        return {
+            "status": "completed",
+            "speak_text": None,
+            "response_text": long_reply,
+            "truncated_for_tts": True,
+            "execution_id": "exe_x",
+        }
+
+    pipe.ai_ask = ai_ask
+    result = await pipe.push_to_talk()
+    spoken = speech.spoken[0]
+    assert "demasiado larga" not in spoken.lower()
+    assert "Linea de detalle" in spoken
+    assert result["reply_chars"] <= 420
+
+
+@pytest.mark.asyncio
 async def test_barge_in_keyword_cancels_tts() -> None:
     pipe, _, speech = _voice_pipeline(
         _turn_frames(),
@@ -205,6 +239,21 @@ async def test_barge_in_keyword_cancels_tts() -> None:
     )
     result = await pipe.push_to_talk()
     assert result["barge_in"] is True
+    assert result["speech_status"] == "cancelled"
+    assert speech.stopped is True
+
+
+@pytest.mark.asyncio
+async def test_barge_in_sleep_keyword_cancels_and_routes_sleep() -> None:
+    pipe, _, speech = _voice_pipeline(
+        _turn_frames(),
+        barge_in=True,
+        transcript_texts=["hola jarvis", "puedes dormir"],
+    )
+    result = await pipe.push_to_talk()
+    assert result["barge_in"] is True
+    assert result["barge_reason"] == "sleep_keyword"
+    assert result["route"] == "sleep"
     assert result["speech_status"] == "cancelled"
     assert speech.stopped is True
 

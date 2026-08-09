@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from jarvis_audio.voice_confirm import VoiceStopMatcher
+from jarvis_audio.voice_confirm import VoiceSleepMatcher, VoiceStopMatcher
 
 
 @dataclass
@@ -13,12 +13,14 @@ class InterruptionIntentDetector:
     """Short local STT + vocab filter for barge-in phrases.
 
     Does not call Cursor. Does not treat ambient noise / echo as interrupt.
+    Stop keywords cancel TTS; sleep phrases cancel TTS and request DORMANT.
     """
 
     transcriber: Any
     sample_rate: int
     model_name: str = "tiny"
     matcher: VoiceStopMatcher = field(default_factory=VoiceStopMatcher)
+    sleep_matcher: VoiceSleepMatcher = field(default_factory=VoiceSleepMatcher)
     min_confidence: float = 0.0  # reserved; Whisper local may omit confidence
     min_pcm_samples: int = 0
 
@@ -45,4 +47,6 @@ class InterruptionIntentDetector:
             return {"interrupt": False, "reason": "low_confidence", "text": text, "confidence": conf}
         if self.matcher.is_stop(text):
             return {"interrupt": True, "reason": "stop_keyword", "text": text, "confidence": conf}
+        if self.sleep_matcher.is_sleep(text):
+            return {"interrupt": True, "reason": "sleep_keyword", "text": text, "confidence": conf}
         return {"interrupt": False, "reason": "not_stop_phrase", "text": text, "confidence": conf}

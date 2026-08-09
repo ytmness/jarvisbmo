@@ -10,6 +10,7 @@ import numpy as np
 
 from jarvis_audio.ports import CapturePort, DeviceEnumeratorPort, SpeechPort, TranscriberPort, VadPort
 from jarvis_audio.voice_confirm import VoiceConfirmationMatcher, VoiceSleepMatcher, VoiceStopMatcher
+from jarvis_audio.post_stt import JARVIS_STT_PROMPT, salvage_transcript
 from jarvis_audio.interruption import InterruptionIntentDetector, VoiceActivityDetection
 from jarvis_audio_contracts.latency import LatencyTrace
 from jarvis_audio_contracts.models import (
@@ -58,12 +59,14 @@ class AudioPipeline:
     half_duplex: bool = True
     barge_in: bool = True
     # Reconciled with ADR-0095 (keyword barge-in / anti-echo).
-    barge_in_grace_ms: int = 1500
+    # Slightly shorter grace so "detente" mid-utterance is usable; anti-echo still via energy/VAD.
+    barge_in_grace_ms: int = 900
     barge_in_min_energy: float = 0.085
     barge_in_max_ms: int = 2500
-    barge_in_threshold_boost: float = 0.45
+    barge_in_threshold_boost: float = 0.25
     stop_matcher: VoiceStopMatcher = field(default_factory=VoiceStopMatcher)
     sleep_matcher: VoiceSleepMatcher = field(default_factory=VoiceSleepMatcher)
+    last_barge_reason: str | None = None
     ai_ask: Any | None = None
     # async (transcript: str) -> dict | None  (fast path / sleep / stop); None → Cursor
     intent_handler: Any | None = None
@@ -76,7 +79,14 @@ class AudioPipeline:
     _speaking: bool = False
     last_transcript: str | None = None
     pending_confirmation_action: dict[str, Any] | None = None
+    # Async callable(pending: dict, decision: str) -> dict with optional speak_text
+    confirm_executor: Any | None = None
+    # Optional sync (text) -> text for learning vocabulary after builtin salvage
+    transcript_normalizer: Any | None = None
     tts_max_chars: int = 0
+    whisper_beam_size: int = 3
+    whisper_prompt: str | None = None
+    last_transcript_raw: str | None = None
     last_latency: dict[str, Any] | None = None
     noise_floor: float = 0.0
     noise_profile: NoiseProfile = field(default_factory=NoiseProfile)
@@ -257,7 +267,14 @@ class AudioPipeline:
         self._emit_conversation_state(ConversationState.TRANSCRIBING, "transcribe")
         await self.emit("audio.transcription.started", {"utterance_id": utterance.utterance_id, "model": self.model_name})
         trace.mark("transcription_start")
-        tx_req = TranscriptionRequest(utterance_id=utterance.utterance_id, model_name=self.model_name, language="es")
+        tx_req = TranscriptionRequest(
+            utterance_id=utterance.utterance_id,
+            model_name=self.model_name,
+            language="es",
+            language_mode="fixed",
+            beam_size=max(1, min(5, int(self.whisper_beam_size or 3))),
+            technical_prompt=self.whisper_prompt or JARVIS_STT_PROMPT,
+        )
         tx = await self.transcriber.transcribe(audio, self.config.sample_rate, tx_req)
         trace.mark("transcription_end")
         if tx.status != TranscriptionStatus.COMPLETED:
@@ -280,24 +297,110 @@ class AudioPipeline:
             },
         )
         self.last_transcript = tx.text
-        transcript = tx.text or ""
+        transcript_raw = tx.text or ""
+        self.last_transcript_raw = transcript_raw
+        transcript = salvage_transcript(transcript_raw)
+        if self.transcript_normalizer is not None:
+            try:
+                transcript = self.transcript_normalizer(transcript) or transcript
+            except Exception:
+                pass
+        if transcript != transcript_raw:
+            await self.emit(
+                "audio.transcription.salvaged",
+                {
+                    "utterance_id": utterance.utterance_id,
+                    "raw_chars": len(transcript_raw),
+                    "salvaged_chars": len(transcript),
+                },
+            )
+        self.last_transcript = transcript
 
         if self.pending_confirmation_action is not None:
-            decision = self.voice_matcher.classify(transcript)
+            decision = self.voice_matcher.classify(
+                transcript, expected_challenge=pending.get("challenge")
+            )
+            pending = dict(self.pending_confirmation_action)
             await self.state_machine.transition(AssistantState.THINKING, reason="voice_confirm_eval")
-            await self.state_machine.transition(AssistantState.WAITING_CONFIRMATION, reason="await_programmatic")
-            return {
+            reply = ""
+            confirm_meta: dict[str, Any] = {
                 "status": "voice_confirmation",
+                "decision": decision,
+                "pending": {
+                    "action_id": pending.get("action_id"),
+                    "tool_id": pending.get("tool_id"),
+                    "confirmation_id": pending.get("confirmation_id"),
+                    "challenge": pending.get("challenge"),
+                },
+            }
+            if decision == "accept":
+                self.pending_confirmation_action = None
+                if self.confirm_executor is not None:
+                    try:
+                        executed = await self.confirm_executor(pending, "accept")
+                        confirm_meta["execution"] = {
+                            k: executed.get(k)
+                            for k in ("status", "tool_result_status", "error_code")
+                            if isinstance(executed, dict) and k in executed
+                        }
+                        reply = (executed or {}).get("speak_text") or "Hecho."
+                    except Exception as exc:
+                        reply = "No pude confirmar la acción."
+                        confirm_meta["execution_error"] = type(exc).__name__
+                else:
+                    reply = "Confirmación registrada, pero no hay ejecutor."
+            elif decision == "reject":
+                self.pending_confirmation_action = None
+                reply = "Cancelado."
+                confirm_meta["status"] = "voice_confirmation_rejected"
+            else:
+                challenge = pending.get("challenge") or "confirmar"
+                reply = f"No te entendí. Di exactamente: {challenge}. O di cancelar."
+                confirm_meta["reprompt"] = True
+
+            # Speak the confirm outcome / reprompt.
+            route = "voice_confirm"
+            intent = "voice_confirm"
+            req_id = new_id("req")
+            trace.route = route
+            trace.intent = intent
+            if self.state_machine.can_transition(AssistantState.SPEAKING):
+                await self.state_machine.transition(AssistantState.SPEAKING, reason="tts_confirm")
+            self._emit_conversation_state(ConversationState.SPEAKING, "tts_confirm")
+            reply = for_speech(reply, max_chars=self.tts_max_chars or 0) if reply else "Listo."
+            chunks = self.ensure_speech_pipeline().chunks_for(reply) or [reply]
+            self._speaking = True
+            await self.emit(
+                "audio.tts.started", {"request_id": req_id, "chars": len(reply), "chunks": len(chunks)}
+            )
+            speech, barged = await self._play_chunks(chunks, req_id, device, trace=trace)
+            self._speaking = False
+            trace.mark("tts_complete")
+            self.last_latency = trace.finalize()
+            if self.state_machine.can_transition(AssistantState.IDLE):
+                await self.state_machine.transition(AssistantState.IDLE, reason="confirm_done")
+            self._emit_conversation_state(ConversationState.WAITING_FOLLOWUP, "confirm_done")
+            result = {
+                "status": confirm_meta.get("status") or "voice_confirmation",
                 "decision": decision,
                 "reprompt": decision == "ambiguous",
                 "transcript_chars": len(transcript),
-                "pending": {
-                    "action_id": self.pending_confirmation_action.get("action_id"),
-                    "tool_id": self.pending_confirmation_action.get("tool_id"),
-                    "confirmation_id": self.pending_confirmation_action.get("confirmation_id"),
-                    "challenge": self.pending_confirmation_action.get("challenge"),
-                },
+                "reply_chars": len(reply),
+                "speech_status": getattr(getattr(speech, "status", None), "value", "completed"),
+                "barge_in": barged,
+                "route": route,
+                "intent": intent,
+                "latency": self.last_latency,
+                "pending": confirm_meta.get("pending") if decision == "ambiguous" else None,
+                "ai": confirm_meta,
             }
+            if voice_debug_enabled():
+                result["debug"] = {
+                    "transcript": transcript,
+                    "transcript_raw": self.last_transcript_raw,
+                    "reply": reply,
+                }
+            return result
 
         await self.state_machine.transition(AssistantState.THINKING, reason="ai_or_local_reply")
         self._emit_conversation_state(ConversationState.ROUTING, "route")
@@ -352,13 +455,14 @@ class AudioPipeline:
                 if getattr(orch, "last_latency", None) and orch.last_latency.get("ai_first_token"):
                     if not trace.has("ai_first_token"):
                         trace.mark("ai_first_token")
-                reply = ai_meta.get("speak_text") or (
-                    "El servicio de razonamiento no está disponible."
-                    if ai_meta.get("status") == "unavailable"
-                    else "Respuesta lista pero demasiado larga para leer en voz alta."
-                    if ai_meta.get("truncated_for_tts")
-                    else "Listo."
-                )
+                if ai_meta.get("speak_text"):
+                    reply = ai_meta["speak_text"]
+                elif ai_meta.get("status") == "unavailable":
+                    reply = "El servicio de razonamiento no está disponible."
+                else:
+                    # Never leave voice with a "too long" stub — speak a truncated summary.
+                    raw = ai_meta.get("response_text") or ""
+                    reply = for_speech(raw, max_chars=420) if raw else "Listo."
                 if ai_meta.get("streamed_speech"):
                     # Deltas already spoken; skip redundant full playback.
                     reply = ""
@@ -429,15 +533,29 @@ class AudioPipeline:
                 },
             }
             if voice_debug_enabled():
-                result["debug"] = {"transcript": transcript, "reply": "[streamed]"}
+                result["debug"] = {
+                    "transcript": transcript,
+                    "transcript_raw": self.last_transcript_raw,
+                    "reply": "[streamed]",
+                }
             return result
 
+        # Sleep: short ack, then end turn without keeping conversation active.
+        if route == "sleep":
+            reply = "Descanso."
         chunks = self.ensure_speech_pipeline().chunks_for(reply) or [reply]
         self._speaking = True
+        self.last_barge_reason = None
         await self.emit("audio.tts.started", {"request_id": req_id, "chars": len(reply), "chunks": len(chunks)})
         trace.mark("first_tts_chunk_ready")
 
         speech, barged = await self._play_chunks(chunks, req_id, device, trace=trace)
+        if barged and self.last_barge_reason == "sleep_keyword":
+            route = "sleep"
+            intent = intent or "SLEEP"
+            # Prefer explicit sleep ack if we only cancelled another reply.
+            if not reply or reply == "Listo.":
+                reply = "Descanso."
 
         trace.mark("tts_complete")
         self._speaking = False
@@ -465,13 +583,18 @@ class AudioPipeline:
             await self.emit("audio.tts.failed", {"request_id": req_id, "error_code": speech.error_code})
             self._emit_conversation_state(ConversationState.ERROR, "tts_failed")
 
-        done_state = AssistantState.DORMANT if route == "sleep" else AssistantState.IDLE
         if route == "sleep":
             if self.state_machine.can_transition(AssistantState.DORMANT):
                 await self.state_machine.transition(AssistantState.DORMANT, reason="sleep")
             elif self.state_machine.state != AssistantState.IDLE:
-                await self.state_machine.transition(AssistantState.IDLE, reason="done")
+                # Prefer dormant; if blocked, force idle then dormant when possible.
+                if self.state_machine.can_transition(AssistantState.IDLE):
+                    await self.state_machine.transition(AssistantState.IDLE, reason="pre_sleep")
+                if self.state_machine.can_transition(AssistantState.DORMANT):
+                    await self.state_machine.transition(AssistantState.DORMANT, reason="sleep")
             self._emit_conversation_state(ConversationState.SLEEPING, "sleep")
+            # Mirror will be forced to DORMANT by ConversationSession.enter_dormant().
+            self._emit_conversation_state(ConversationState.DORMANT, "sleep_done")
         elif self.keep_conversation_active and self.state_machine.can_transition(
             AssistantState.CONVERSATION_ACTIVE
         ):
@@ -491,6 +614,7 @@ class AudioPipeline:
             "reply_chars": len(reply),
             "speech_status": speech.status.value,
             "barge_in": barged,
+            "barge_reason": self.last_barge_reason if barged else None,
             "rtf": tx.real_time_factor,
             "route": route,
             "intent": intent,
@@ -501,7 +625,11 @@ class AudioPipeline:
             },
         }
         if voice_debug_enabled():
-            result["debug"] = {"transcript": transcript, "reply": reply}
+            result["debug"] = {
+                "transcript": transcript,
+                "transcript_raw": self.last_transcript_raw,
+                "reply": reply,
+            }
         return result
 
     async def _play_chunks(
@@ -554,16 +682,16 @@ class AudioPipeline:
         """Keyword-only monitor that cancels the multi-chunk TTS queue (never raw VAD)."""
         await asyncio.sleep(max(0.0, self.barge_in_grace_ms / 1000.0))
         grace_done_at = True
-        min_energy = self.noise_profile.adaptive_min_energy(self.barge_in_min_energy, multiplier=1.5)
+        min_energy = self.noise_profile.adaptive_min_energy(self.barge_in_min_energy, multiplier=1.35)
         if self.noise_floor:
-            min_energy = max(min_energy, float(self.noise_floor) * 1.5)
-        # ADR-0095: barge-in requires ~700ms of speech before evaluation (anti-echo).
+            min_energy = max(min_energy, float(self.noise_floor) * 1.35)
+        # ADR-0095: barge-in requires ~550ms of speech before evaluation (anti-echo).
         vad_config = self.config.vad.model_copy(
             update={
-                "start_threshold": min(0.95, self.config.vad.speech_threshold + self.barge_in_threshold_boost),
+                "start_threshold": min(0.92, self.config.vad.speech_threshold + self.barge_in_threshold_boost),
                 "end_threshold": self.config.vad.silence_threshold,
-                "min_speech_ms": max(self.config.vad.min_speech_ms, 700),
-                "silence_to_end_ms": min(self.config.vad.silence_to_end_ms, 500),
+                "min_speech_ms": max(self.config.vad.min_speech_ms, 550),
+                "silence_to_end_ms": min(self.config.vad.silence_to_end_ms, 350),
             }
         )
         gate = VoiceActivityDetection(
@@ -572,12 +700,14 @@ class AudioPipeline:
             config=vad_config,
             min_energy=min_energy,
         )
+        # Always tiny for barge: latency matters more than accuracy of long transcripts.
         detector = InterruptionIntentDetector(
             transcriber=self.transcriber,
             sample_rate=self.config.sample_rate,
-            model_name=self.model_name,
+            model_name="tiny",
             matcher=self.stop_matcher,
-            # VAD already enforced min_speech_ms (>=700); do not double-reject short tails.
+            sleep_matcher=self.sleep_matcher,
+            # VAD already enforced min_speech_ms; do not double-reject short tails.
             min_pcm_samples=0,
         )
         max_barge_frames = max(1, int(self.barge_in_max_ms / max(1, self.config.frame_ms)))
@@ -588,7 +718,12 @@ class AudioPipeline:
         pre_roll_max = max(1, int(800 / max(1, self.config.frame_ms)))
         try:
             await self.capture.start(self.config, device)
-        except Exception:
+        except Exception as exc:
+            with suppress(Exception):
+                await self.emit(
+                    "audio.barge_in.capture_failed",
+                    {"error": type(exc).__name__},
+                )
             return
         try:
             async for frame in self.capture.frames():
@@ -620,6 +755,7 @@ class AudioPipeline:
                     gate.reset()
                     decision = await detector.evaluate(pcm)
                     if decision.get("interrupt"):
+                        self.last_barge_reason = str(decision.get("reason") or "stop_keyword")
                         await queue.cancel()
                         await self.emit(
                             "audio.barge_in.detected",
@@ -627,6 +763,7 @@ class AudioPipeline:
                                 "mode": "keyword",
                                 "matched": True,
                                 "grace": grace_done_at,
+                                "reason": self.last_barge_reason,
                                 "text_chars": len(decision.get("text") or ""),
                             },
                         )

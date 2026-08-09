@@ -818,7 +818,10 @@ class AppContext:
             db=self.db,
             speech_rate=speech_rate,
             keep_conversation_active=True,
+            whisper_beam_size=int(os.environ.get("JARVIS_WHISPER_BEAM", "3") or "3"),
         )
+        if self.learning is not None:
+            audio.transcript_normalizer = self.learning.vocabulary.normalize_transcript
         router = IntentRouter(
             app_resolver=(
                 (lambda raw: self.learning.resolver.resolve_application_alias(raw))
@@ -831,6 +834,15 @@ class AppContext:
             desktop_planner=self.desktop_planner,
             pronoun_resolver=(
                 (lambda text: self._resolve_desktop_pronoun(text, session_id=session_id))
+                if self.desktop_refs is not None
+                else None
+            ),
+            last_calc_result_getter=(
+                (
+                    lambda: None
+                    if self.desktop_refs is None or self.desktop_refs.expired()
+                    else self.desktop_refs.last_calc_result
+                )
                 if self.desktop_refs is not None
                 else None
             ),
@@ -905,13 +917,21 @@ class AppContext:
             async def _submit(sid: str, **kwargs):
                 return await self.submit_tool(sid, **kwargs)
 
-            async def _resolve_window_id(app_id: str) -> str | None:
+            async def _resolve_window_id(app_id: str, *, open_if_missing: bool = True) -> str | None:
                 if self.windows is None:
                     return None
                 listed = await self.windows.list_windows({})
-                for w in listed.get("windows") or []:
-                    if w.get("executable_id") == app_id:
-                        return w.get("window_id")
+                candidates = [w for w in (listed.get("windows") or []) if w.get("executable_id") == app_id]
+                candidates.sort(
+                    key=lambda w: (
+                        0 if (w.get("class_name") or "") == "ApplicationFrameWindow" else 1,
+                        0 if w.get("foreground") else 1,
+                    )
+                )
+                if candidates:
+                    return candidates[0].get("window_id")
+                if not open_if_missing:
+                    return None
                 risk_map = getattr(self.registry, "risk_map", lambda: {})()
                 opened = await self.submit_tool(
                     session_id,
@@ -967,6 +987,15 @@ class AppContext:
             }
 
         async def _intent_handler(transcript: str) -> dict | None:
+            from jarvis_audio.post_stt import salvage_transcript
+
+            transcript_raw = transcript or ""
+            transcript = salvage_transcript(transcript_raw)
+            if self.learning is not None:
+                try:
+                    transcript = self.learning.vocabulary.normalize_transcript(transcript)
+                except Exception:
+                    pass
             # Phase 11: learning/teach/correction before built-in+AI (still after safety
             # because STOP/SLEEP are handled next via router when learning returns None).
             if self.learning is not None:
@@ -1010,6 +1039,7 @@ class AppContext:
                     "reason_code": routed.reason_code,
                     "style_class": routed.style_class,
                     "transcript": transcript,
+                    "transcript_raw": transcript_raw if transcript_raw != transcript else None,
                 }
             )
             if routed.route in {"sleep", "stop"}:
@@ -1081,15 +1111,26 @@ class AppContext:
                 async def _submit(sid: str, **kwargs):
                     return await self.submit_tool(sid, **kwargs)
 
-                async def _resolve_window_id(app_id: str | None) -> str | None:
+                async def _resolve_window_id(
+                    app_id: str | None, *, open_if_missing: bool = True
+                ) -> str | None:
                     if not app_id or self.windows is None:
                         return None
-                    # Prefer already open window
+                    # Prefer ApplicationFrameWindow (UWP Calculator) over CoreWindow.
                     listed = await self.windows.list_windows({"name_contains": None})
-                    for w in listed.get("windows") or []:
-                        if w.get("executable_id") == app_id:
-                            return w.get("window_id")
-                    # Open if needed
+                    candidates = [
+                        w for w in (listed.get("windows") or []) if w.get("executable_id") == app_id
+                    ]
+                    candidates.sort(
+                        key=lambda w: (
+                            0 if (w.get("class_name") or "") == "ApplicationFrameWindow" else 1,
+                            0 if w.get("foreground") else 1,
+                        )
+                    )
+                    if candidates:
+                        return candidates[0].get("window_id")
+                    if not open_if_missing:
+                        return None
                     from jarvis_contracts.enums import RiskLevel as RL
 
                     opened = await self.submit_tool(
@@ -1115,7 +1156,33 @@ class AppContext:
                 )
                 last_routing["tool_result_status"] = outcome.get("status")
                 last_routing["plan_id"] = plan.plan_id
+                if (
+                    self.desktop_refs is not None
+                    and outcome.get("status") == "completed"
+                    and outcome.get("result_value")
+                ):
+                    self.desktop_refs.remember_calc_result(
+                        str(outcome["result_value"]),
+                        expression=outcome.get("expression"),
+                    )
                 return outcome
+
+            # Local spoken replies without a tool (e.g. greetings)
+            if routed.route == "fast_path" and not routed.tool_id and routed.speak:
+                speak = routed.speak
+                style_cls = style_policy.choose_class(style_class=routed.style_class)
+                last_routing["tool_result_status"] = "completed"
+                last_routing["capability_status"] = "SUPPORTED"
+                return {
+                    "status": "completed",
+                    "route": "fast_path",
+                    "intent": intent_val,
+                    "speak_text": speak,
+                    "tool_result_status": "completed",
+                    "capability_status": "SUPPORTED",
+                    "reason_code": routed.reason_code,
+                    "style_class": style_cls.value if hasattr(style_cls, "value") else str(style_cls),
+                }
 
             if routed.route != "fast_path" or not routed.tool_id:
                 return None
@@ -1138,6 +1205,10 @@ class AppContext:
             args = dict(routed.arguments or {})
             if routed.tool_id == "audio.volume.set" and args.get("relative"):
                 args = await _resolve_volume_args(args)
+            if routed.tool_id == "vision.inspect":
+                args["session_id"] = session_id
+                # Drop nullish keys
+                args = {k: v for k, v in args.items() if v is not None}
 
             trace = getattr(audio, "current_trace", None)
             if trace is not None:
@@ -1164,11 +1235,57 @@ class AppContext:
             style_cls = style_policy.choose_class(style_class=routed.style_class, intent=routed.tool_id)
             speak = routed.speak or style_policy.acknowledge(style_cls)
             if status_val == "confirmation_required":
-                speak = speak_err
+                challenge = getattr(result, "challenge", None) or "confirmar"
+                speak = f"Necesito confirmación. Di exactamente: {challenge}. O di cancelar."
             elif status_val == "policy_denied":
                 speak = speak_err
             elif status_val not in {"completed", "partial"}:
                 speak = speak_err
+            elif routed.tool_id == "vision.inspect":
+                # Broker wraps tool body; prefer UIA structural answer for short TTS.
+                body = payload if payload.get("ok") is not None or payload.get("answer") else payload.get("result") or payload
+                if not isinstance(body, dict):
+                    body = payload
+                if body.get("ok") is False:
+                    err = str(body.get("error") or "")
+                    msg = str(body.get("message") or "No pude inspeccionar esa ventana.")
+                    # Never speak raw Python/COM exception strings.
+                    if "has no attribute" in msg or msg.startswith("module "):
+                        msg = "Falló la captura de pantalla de esa ventana."
+                    if "CAPABILITY_UNKNOWN" in err or "VISION_CAPABILITY" in err:
+                        speak = (
+                            "No puedo describir la imagen: la visión del modelo no está verificada. "
+                            "Puedo leer texto de la UI por accesibilidad, pero no el contenido del video."
+                        )
+                    elif "SENSITIVE" in err:
+                        speak = "Esa ventana está bloqueada por política de privacidad."
+                    elif "PrintWindow" in msg or "CAPTURE" in err:
+                        speak = "No pude capturar esa ventana. ¿Está YouTube en primer plano?"
+                    else:
+                        speak = msg[:400]
+                elif body.get("answer"):
+                    speak = str(body["answer"])
+                elif isinstance(body.get("observation"), dict) and body["observation"].get("summary"):
+                    speak = str(body["observation"]["summary"])[:420]
+                elif body.get("observation") or body.get("analysis") or body.get("summary"):
+                    blob = body.get("observation") or body.get("analysis") or body.get("summary")
+                    if isinstance(blob, dict):
+                        speak = str(blob.get("summary") or blob.get("text") or blob)[:420]
+                    else:
+                        speak = str(blob)[:420]
+                elif body.get("structural") and body.get("uia_summary"):
+                    speak = "Inspeccioné la ventana por UIA, pero no extraje una lista clara."
+                elif body.get("error") == "UIA_SUFFICIENT" and body.get("answer"):
+                    speak = str(body["answer"])
+                else:
+                    purpose_l = str(args.get("purpose") or "").lower()
+                    if any(k in purpose_l for k in ("miniatura", "cómo se ve", "como se ve", "thumbnail")):
+                        speak = (
+                            "Capturé la ventana, pero no obtuve una descripción usable de la imagen. "
+                            "Pon YouTube en primer plano e inténtalo de nuevo."
+                        )
+                    else:
+                        speak = "Inspeccioné la ventana. No extraje nombres de archivo legibles por UIA."
             elif routed.tool_id in {"window.active", "window.list", "obsidian.search", "audio.volume.get", "system.get_status"}:
                 if routed.tool_id == "window.active":
                     title = (payload.get("window") or payload).get("title") if isinstance(payload, dict) else None
@@ -1212,6 +1329,44 @@ class AppContext:
             }
 
         audio.intent_handler = _intent_handler
+
+        async def _confirm_executor(pending: dict[str, Any], decision: str) -> dict[str, Any]:
+            if decision != "accept":
+                return {"status": "rejected", "speak_text": "Cancelado."}
+            from jarvis_contracts.enums import RiskLevel as RL
+
+            raw_risk = pending.get("expected_risk") or RL.L2.value
+            try:
+                risk = RL(raw_risk) if not isinstance(raw_risk, RL) else raw_risk
+            except Exception:
+                risk = RL.L2
+            result = await self.submit_tool(
+                session_id,
+                tool_id=pending["tool_id"],
+                arguments=pending.get("arguments") or {},
+                expected_risk=risk,
+                confirmation_id=pending.get("confirmation_id"),
+                user_challenge=pending.get("challenge") or "confirmar",
+                action_id=pending.get("action_id"),
+            )
+            status_val = getattr(getattr(result, "status", None), "value", str(getattr(result, "status", "")))
+            if status_val in {"completed", "partial"}:
+                return {"status": status_val, "tool_result_status": status_val, "speak_text": "Hecho."}
+            cap_code, speak_err = classify_tool_result(
+                tool_id=pending.get("tool_id"),
+                status=status_val,
+                error_code=getattr(result, "error_code", None),
+                result_payload=getattr(result, "result", None) or {},
+            )
+            return {
+                "status": status_val,
+                "tool_result_status": status_val,
+                "capability_status": cap_code,
+                "speak_text": speak_err or "No pude completar la confirmación.",
+            }
+
+        audio.confirm_executor = _confirm_executor
+
         if self.ai is not None:
             audio.ai_orchestrator = self.ai
 

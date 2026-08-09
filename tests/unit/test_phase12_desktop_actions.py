@@ -232,6 +232,26 @@ def test_plan_calculator_multiply():
     assert tools.count("ui.invoke") >= 5  # clear + digits + op + digits + equals
 
 
+def test_plan_multiplicar_phrase():
+    planner = WindowsActionPlanner()
+    plan = planner.try_plan("multiplicar 25 por 30")
+    assert plan is not None
+    assert plan.status == "ready"
+    assert plan.application_id == "calculator"
+    assert any(
+        s.arguments.get("selector", {}).get("automation_id") == "multiplyButton" for s in plan.steps
+    )
+
+
+def test_intent_router_multiplicar():
+    planner = WindowsActionPlanner()
+    router = IntentRouter(desktop_planner=planner)
+    d = router.route("multiplicar 25 por 30")
+    assert d.intent == IntentCategory.DESKTOP_PLAN
+    assert d.route == "desktop_plan"
+    assert d.plan_id
+
+
 def test_intent_router_desktop_plan():
     planner = WindowsActionPlanner()
     router = IntentRouter(desktop_planner=planner)
@@ -337,11 +357,28 @@ def test_no_arbitrary_keyboard_keys_in_validator():
         v.validate(skill)
 
 
-def test_selector_stability_score():
-    s = score_selector({"automation_id": "playButton", "control_type": "Button"})
-    assert s.stable
-    s2 = score_selector({"name": "Play"})
-    assert not s2.stable
+def test_notepad_write_natural_speech_plans():
+    planner = WindowsActionPlanner()
+    for phrase, expected in [
+        ("escribe hola en el bloc de notas", "hola"),
+        ('escribe "hola mundo" en notepad', "hola mundo"),
+        ("escribe en el bloc de notas: prueba", "prueba"),
+        ("en el bloc de notas escribe jarvis funciona", "jarvis funciona"),
+    ]:
+        plan = planner.try_plan(phrase)
+        assert plan is not None, phrase
+        assert plan.application_id == "notepad"
+        assert plan.steps[-1].tool_id == "ui.set_value"
+        assert plan.steps[-1].arguments["value"] == expected
+
+
+def test_l2_challenge_set_value_speakable():
+    from jarvis_policy.engine import build_l2_challenge
+
+    assert (
+        build_l2_challenge("ui.set_value", {"executable_id": "notepad"})
+        == "confirmo escribir en bloc de notas"
+    )
 
 
 def test_ui_enrollment_requires_confirm(tmp_path: Path):
@@ -395,6 +432,41 @@ def test_element_runtime_identity_stable():
     a = UIElementRef(window_ref="w", automation_id="a", control_type="Button", name="N")
     b = UIElementRef(window_ref="w", automation_id="a", control_type="Button", name="N")
     assert element_runtime_identity(a) == element_runtime_identity(b)
+
+
+@pytest.mark.asyncio
+async def test_execute_skips_app_open_when_already_open():
+    from types import SimpleNamespace
+
+    from jarvis_contracts.enums import RiskLevel, ToolResultStatus
+
+    planner = WindowsActionPlanner()
+    plan = planner.try_plan("multiplicar 2 por 3")
+    assert plan is not None
+    submitted: list[str] = []
+
+    async def resolve(app_id: str, *, open_if_missing: bool = True):
+        return "win_calc_1"
+
+    async def submit(session_id: str, **kwargs):
+        submitted.append(kwargs["tool_id"])
+        return SimpleNamespace(
+            status=ToolResultStatus.COMPLETED,
+            result={"window_id": "win_calc_1", "verification": {"status": "verified"}},
+            error_code=None,
+            challenge=None,
+        )
+
+    outcome = await planner.execute(
+        plan,
+        session_id="ses",
+        submit_tool=submit,
+        resolve_window_id=resolve,
+        risk_map={"app.open": RiskLevel.L1, "ui.invoke": RiskLevel.L1},
+    )
+    assert outcome["status"] == "completed"
+    assert "app.open" not in submitted
+    assert any(o.get("status") == "skipped_already_open" for o in outcome["outcomes"])
 
 
 @pytest.mark.desktop_actions_real

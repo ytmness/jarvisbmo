@@ -75,7 +75,7 @@ async def test_real_calculator_and_volume_restore(ctx: AppContext) -> None:
             arguments={"target": {"kind": "window_id", "window_id": wid}},
             expected_risk=RiskLevel.L2,
             confirmation_id=first.confirmation_id,
-            user_challenge="confirmo app close_safe",
+            user_challenge="confirmo cerrar aplicacion",
             action_id=first.action_id,
             deadline_ms=60_000,
         )

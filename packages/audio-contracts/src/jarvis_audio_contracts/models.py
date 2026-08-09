@@ -125,7 +125,7 @@ class TranscriptionRequest(BaseModel):
     language: str = "es"
     language_mode: Literal["fixed", "auto"] = "fixed"
     technical_prompt: str | None = None
-    beam_size: int = Field(default=1, ge=1, le=5)
+    beam_size: int = Field(default=3, ge=1, le=5)
     deadline_ms: int = Field(default=60_000, ge=100, le=600_000)
     cancellation_token: str | None = None
 

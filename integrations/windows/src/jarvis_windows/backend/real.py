@@ -76,7 +76,16 @@ class RealWindowsAutomationBackend:
         deadline = time.time() + 15
         while time.time() < deadline:
             windows = await self.list_windows(include_minimized=True)
-            for w in windows:
+            # Prefer ApplicationFrameWindow for UWP (Calculator) — CoreWindow HWNDs
+            # have an empty UIA child tree and break ui.invoke.
+            ranked = sorted(
+                windows,
+                key=lambda w: (
+                    0 if (w.class_name or "") == "ApplicationFrameWindow" else 1,
+                    0 if w.foreground else 1,
+                ),
+            )
+            for w in ranked:
                 if w.process_name.lower() in expected or w.executable_id == descriptor.executable_id:
                     w.executable_id = descriptor.executable_id
                     self._id_by_hwnd[w.hwnd] = w.window_id
