@@ -277,6 +277,15 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("conversation-wake")
     sub.add_parser("conversation-turn")
     sub.add_parser("conversation-sleep")
+    sub.add_parser("skills")
+    p_ss = sub.add_parser("skill-show")
+    p_ss.add_argument("skill_id")
+    p_sdr = sub.add_parser("skill-dry-run")
+    p_sdr.add_argument("skill_id")
+    p_se = sub.add_parser("skill-execute")
+    p_se.add_argument("skill_id")
+    sub.add_parser("learning-status")
+    sub.add_parser("vocabulary")
 
     args = parser.parse_args(argv)
     client = DiagClient(args.base)
@@ -364,6 +373,18 @@ def main(argv: list[str] | None = None) -> None:
             print(json.dumps(client._post("/v1/conversation/turn", timeout=300.0), indent=2))
         elif args.cmd == "conversation-sleep":
             print(json.dumps(client._post("/v1/conversation/sleep"), indent=2))
+        elif args.cmd == "skills":
+            print(json.dumps(client._get("/v1/skills"), indent=2))
+        elif args.cmd == "skill-show":
+            print(json.dumps(client._get(f"/v1/skills/{args.skill_id}"), indent=2))
+        elif args.cmd == "skill-dry-run":
+            print(json.dumps(client._post(f"/v1/skills/{args.skill_id}/preview"), indent=2))
+        elif args.cmd == "skill-execute":
+            print(json.dumps(client._post(f"/v1/skills/{args.skill_id}/execute", timeout=120.0), indent=2))
+        elif args.cmd == "learning-status":
+            print(json.dumps(client._get("/v1/learning/status"), indent=2))
+        elif args.cmd == "vocabulary":
+            print(json.dumps(client._get("/v1/learning/vocabulary"), indent=2))
         elif args.cmd == "cursor-status":
             print(json.dumps(client._get("/v1/ai/status"), indent=2))
         elif args.cmd == "cursor-auth-check":

@@ -260,6 +260,118 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
 
         return build_capability_matrix(ctx)
 
+    @app.get("/v1/skills")
+    async def skills_list(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.learning is None:
+            return {"skills": []}
+        skills = ctx.learning.repository.list_skills(include_disabled=True)
+        return {"skills": [s.model_dump(mode="json") for s in skills]}
+
+    @app.get("/v1/skills/{skill_id}")
+    async def skills_get(skill_id: str, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.learning is None:
+            raise HTTPException(status_code=404, detail="learning unavailable")
+        skill = ctx.learning.repository.get(skill_id)
+        if skill is None:
+            raise HTTPException(status_code=404, detail="skill not found")
+        return skill.model_dump(mode="json")
+
+    @app.post("/v1/skills/teach")
+    async def skills_teach(body: dict[str, Any], session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.learning is None:
+            raise HTTPException(status_code=503, detail="learning unavailable")
+        text = str(body.get("text") or "")
+        result = ctx.learning.handle_turn(
+            text,
+            conversation_session_id=session_id,
+            authority_ok=True,
+        )
+        return result or {"handled": False, "speak_text": "No reconocí una instrucción de aprendizaje."}
+
+    @app.post("/v1/skills/{skill_id}/preview")
+    async def skills_preview(skill_id: str, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.learning is None:
+            raise HTTPException(status_code=503, detail="learning unavailable")
+        dry = ctx.learning.resolver.dry_run(skill_id)
+        if dry is None:
+            raise HTTPException(status_code=404, detail="skill not found")
+        return dry
+
+    @app.post("/v1/skills/{skill_id}/execute")
+    async def skills_execute(skill_id: str, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.learning is None:
+            raise HTTPException(status_code=503, detail="learning unavailable")
+        skill = ctx.learning.repository.get(skill_id)
+        if skill is None:
+            raise HTTPException(status_code=404, detail="skill not found")
+
+        async def _submit(sid: str, **kwargs):
+            return await ctx.submit_tool(sid, **kwargs)
+
+        receipt, paused = await ctx.learning.executor.run(
+            skill,
+            session_id=session_id,
+            submit_tool=_submit,
+        )
+        return {
+            "receipt": receipt.model_dump(mode="json"),
+            "paused": paused,
+            "speak_text": ctx.learning.executor.speak_summary(receipt, skill),
+        }
+
+    @app.post("/v1/skills/{skill_id}/modify")
+    async def skills_modify(
+        skill_id: str, body: dict[str, Any], session_id: str = Depends(require_session)
+    ) -> dict[str, Any]:
+        if ctx.learning is None:
+            raise HTTPException(status_code=503, detail="learning unavailable")
+        skill = ctx.learning.repository.get(skill_id)
+        if skill is None:
+            raise HTTPException(status_code=404, detail="skill not found")
+        if not body.get("confirm"):
+            return {
+                "status": "awaiting_confirmation",
+                "speak_text": "Confirma la modificación con confirm=true.",
+                "skill_id": skill_id,
+            }
+        patch_steps = body.get("steps")
+        patch_triggers = body.get("trigger_phrases")
+        updates: dict[str, Any] = {}
+        if patch_steps is not None:
+            from jarvis_core.learning.contracts import SkillStep
+
+            updates["steps"] = [SkillStep.model_validate(s) for s in patch_steps]
+        if patch_triggers is not None:
+            updates["trigger_phrases"] = list(patch_triggers)
+        if body.get("name"):
+            updates["name"] = str(body["name"])
+        updated = skill.model_copy(update=updates)
+        saved = ctx.learning.repository.save(updated, confirm=True)
+        return {"status": "saved", "skill": saved.model_dump(mode="json")}
+
+    @app.post("/v1/skills/{skill_id}/disable")
+    async def skills_disable(skill_id: str, session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.learning is None:
+            raise HTTPException(status_code=503, detail="learning unavailable")
+        disabled = ctx.learning.repository.disable(skill_id)
+        if disabled is None:
+            raise HTTPException(status_code=404, detail="skill not found")
+        return {"status": "disabled", "skill": disabled.model_dump(mode="json")}
+
+    @app.get("/v1/learning/status")
+    async def learning_status(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.learning is None:
+            return {"available": False}
+        status = ctx.learning.status()
+        status["available"] = True
+        return status
+
+    @app.get("/v1/learning/vocabulary")
+    async def learning_vocabulary(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        if ctx.learning is None:
+            return {"aliases": [], "corrections": []}
+        return ctx.learning.vocabulary.list_all()
+
     @app.post("/v1/conversation/wake")
     async def conversation_wake(session_id: str = Depends(require_session)) -> dict[str, Any]:
         runtime = ctx.get_session(session_id)
@@ -317,6 +429,18 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
             "WEB": {"plane": ctx.effective_modes.get("browser")},
             "VISION": {"plane": ctx.effective_modes.get("vision")},
             "LATENCY": getattr(runtime.audio, "last_latency", None) if runtime.audio else None,
+            "LEARNING": (
+                {
+                    "match": (getattr(conv, "last_routing", None) or {}).get("skill_id")
+                    or (getattr(conv, "last_routing", None) or {}).get("route"),
+                    "skill": (getattr(conv, "last_routing", None) or {}).get("skill_id"),
+                    "source": (getattr(conv, "last_routing", None) or {}).get("reason_code"),
+                    "confidence": (getattr(conv, "last_routing", None) or {}).get("confidence"),
+                    "teach_active": bool(ctx.learning and ctx.learning.teach.is_active())
+                    if getattr(ctx, "learning", None)
+                    else False,
+                }
+            ),
             "warning": caps.warning_code(),
         }
 
