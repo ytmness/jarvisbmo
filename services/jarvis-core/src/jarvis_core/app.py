@@ -104,6 +104,7 @@ class AppContext:
     effective_modes: dict[str, str] = field(default_factory=dict)
     persona: Any | None = None
     wake_backend_factory: Any | None = None
+    learning: Any | None = None
 
     @classmethod
     def create(cls, root: Path | None = None, config: JarvisRuntimeConfig | None = None) -> AppContext:
@@ -179,6 +180,22 @@ class AppContext:
         except Exception:
             ctx.persona = None
         ctx.ai = ctx._build_ai()
+        try:
+            from jarvis_core.learning.service import LearnedSkillService
+
+            exe_reg = getattr(windows_service, "registry", None) if windows_service is not None else None
+            tool_ids = list(getattr(registry, "list_ids", lambda: [])())
+            risk_map = getattr(registry, "risk_map", lambda: {})()
+            ctx.learning = LearnedSkillService.create(
+                root=root,
+                data_dir=data_dir,
+                db=db,
+                tool_ids=tool_ids,
+                risk_map=risk_map,
+                executable_registry=exe_reg,
+            )
+        except Exception:
+            ctx.learning = None
         ctx.effective_modes = {
             "audio": str(audio_services.get("mode") or "unknown"),
             "windows": os.environ.get("JARVIS_WINDOWS_MODE")
@@ -761,7 +778,16 @@ class AppContext:
             speech_rate=speech_rate,
             keep_conversation_active=True,
         )
-        router = IntentRouter()
+        router = IntentRouter(
+            app_resolver=(
+                (lambda raw: self.learning.resolver.resolve_application_alias(raw))
+                if self.learning is not None
+                else None
+            ),
+            learned_skill_resolver=(
+                (lambda text: self.learning.try_resolve_skill(text)) if self.learning is not None else None
+            ),
+        )
         from jarvis_audio_contracts.response_style import ResponseStylePolicy
         from jarvis_core.ai.ai_request_context import AiRequestContextBuilder
         from jarvis_core.ai.model_router import ModelRouter
@@ -826,7 +852,82 @@ class AppContext:
                 level = min(100, current + delta)
             return {"level": level}
 
+        async def _run_learned_skill(skill: Any) -> dict[str, Any]:
+            from jarvis_contracts.enums import RiskLevel
+
+            async def _submit(sid: str, **kwargs):
+                return await self.submit_tool(sid, **kwargs)
+
+            receipt, paused = await self.learning.executor.run(
+                skill,
+                session_id=session_id,
+                submit_tool=_submit,
+            )
+            if paused is not None:
+                self.learning.pending_skill_execution = paused
+                if audio is not None:
+                    audio.pending_confirmation_action = {
+                        "action_id": paused.get("action_id"),
+                        "tool_id": paused.get("tool_id"),
+                        "arguments": paused.get("arguments") or {},
+                        "confirmation_id": paused.get("confirmation_id"),
+                        "challenge": paused.get("challenge"),
+                        "expected_risk": paused.get("expected_risk") or RiskLevel.L2.value,
+                        "skill_resume": True,
+                    }
+            speak = self.learning.executor.speak_summary(receipt, skill)
+            last_routing.clear()
+            last_routing.update(
+                {
+                    "intent": "LEARNED",
+                    "route": "learned_skill",
+                    "skill_id": skill.skill_id,
+                    "confidence": 1.0,
+                    "tool_result_status": receipt.result,
+                    "reason_code": "learned_skill_exec",
+                    "steps_completed": receipt.steps_completed,
+                    "steps_failed": receipt.steps_failed,
+                }
+            )
+            return {
+                "status": receipt.result,
+                "route": "learned_skill",
+                "intent": "LEARNED",
+                "skill_id": skill.skill_id,
+                "speak_text": speak,
+                "receipt": receipt.model_dump(mode="json"),
+                "reason_code": "learned_skill_exec",
+            }
+
         async def _intent_handler(transcript: str) -> dict | None:
+            # Phase 11: learning/teach/correction before built-in+AI (still after safety
+            # because STOP/SLEEP are handled next via router when learning returns None).
+            if self.learning is not None:
+                learning_hit = self.learning.handle_turn(
+                    transcript,
+                    last_routing=dict(last_routing),
+                    conversation_session_id=session_id,
+                    authority_ok=True,
+                )
+                if learning_hit is not None:
+                    last_routing.clear()
+                    last_routing.update(
+                        {
+                            "intent": learning_hit.get("intent") or "LEARNING",
+                            "route": learning_hit.get("route") or "learning",
+                            "reason_code": learning_hit.get("intent") or "learning",
+                            "confidence": 1.0,
+                        }
+                    )
+                    return {
+                        "status": "completed",
+                        "route": learning_hit.get("route") or "learning",
+                        "intent": learning_hit.get("intent") or "LEARNING",
+                        "speak_text": learning_hit.get("speak_text") or "De acuerdo.",
+                        "reason_code": str(learning_hit.get("intent") or "learning"),
+                        **{k: v for k, v in learning_hit.items() if k not in {"speak_text"}},
+                    }
+
             routed = router.route(transcript)
             intent_val = getattr(routed.intent, "value", str(routed.intent))
             last_routing.clear()
@@ -836,10 +937,12 @@ class AppContext:
                     "route": routed.route,
                     "confidence": routed.confidence,
                     "tool_id": routed.tool_id,
+                    "skill_id": routed.skill_id,
                     "needs_ai": routed.needs_ai,
                     "ambiguity": routed.ambiguity,
                     "reason_code": routed.reason_code,
                     "style_class": routed.style_class,
+                    "transcript": transcript,
                 }
             )
             if routed.route in {"sleep", "stop"}:
@@ -865,6 +968,23 @@ class AppContext:
                     "speak_text": speak,
                     "reason_code": routed.reason_code,
                 }
+
+            if routed.route == "learned_skill":
+                if routed.ambiguity:
+                    return {
+                        "status": "ambiguous",
+                        "route": "learned_skill",
+                        "intent": intent_val,
+                        "speak_text": routed.speak or "¿A cuál te refieres?",
+                        "reason_code": routed.reason_code,
+                    }
+                skill = None
+                if self.learning is not None and routed.skill_id:
+                    skill = self.learning.repository.get(routed.skill_id)
+                if skill is None:
+                    return None
+                return await _run_learned_skill(skill)
+
             if routed.route != "fast_path" or not routed.tool_id:
                 return None
             if routed.confidence < router.confidence_threshold:
@@ -929,6 +1049,14 @@ class AppContext:
                 elif routed.tool_id == "obsidian.search":
                     hits = payload.get("results") or payload.get("hits") or []
                     speak = f"Encontré {len(hits)} notas." if isinstance(hits, list) else "Búsqueda lista."
+            # Teach-by-demonstration: record canonical action after successful execution
+            if (
+                self.learning is not None
+                and self.learning.teach.is_active()
+                and status_val == "completed"
+                and routed.tool_id
+            ):
+                self.learning.teach.record_canonical_action(routed.tool_id, args)
             last_routing["tool_result_status"] = status_val
             last_routing["capability_status"] = cap_code
             return {

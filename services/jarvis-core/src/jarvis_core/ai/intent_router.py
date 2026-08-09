@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import re
 from enum import StrEnum
-from typing import Any
+from typing import Any, Callable
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -19,6 +19,7 @@ class IntentCategory(StrEnum):
     SYSTEM = "SYSTEM"
     SLEEP = "SLEEP"
     INTERRUPT = "INTERRUPT"
+    LEARNED = "LEARNED"
     UNKNOWN = "UNKNOWN"
 
 
@@ -27,7 +28,7 @@ class IntentDecision(BaseModel):
 
     intent: IntentCategory
     confidence: float = Field(ge=0.0, le=1.0)
-    route: str  # fast_path | cursor | sleep | stop | conversation
+    route: str  # fast_path | cursor | sleep | stop | conversation | learned_skill
     tool_id: str | None = None
     arguments: dict[str, Any] = Field(default_factory=dict)
     parsed_arguments: dict[str, Any] = Field(default_factory=dict)
@@ -36,6 +37,7 @@ class IntentDecision(BaseModel):
     reason_code: str = "ok"
     speak: str | None = None
     style_class: str = "command"  # command | factual | research | developer | error | conversation
+    skill_id: str | None = None
 
 
 _APP_ALIASES = {
@@ -90,7 +92,7 @@ _SLEEP_RE = re.compile(
 )
 
 
-def _resolve_app(raw: str) -> str | None:
+def _resolve_app_builtin(raw: str) -> str | None:
     s = " ".join(raw.strip().lower().split())
     s = re.sub(r"[.!?]+$", "", s)
     for alias, exe in _APP_ALIASES.items():
@@ -100,9 +102,33 @@ def _resolve_app(raw: str) -> str | None:
 
 
 class IntentRouter:
-    """Hybrid deterministic rules → typed decision; ambiguous → AI fallback."""
+    """Hybrid deterministic rules → typed decision; ambiguous → AI fallback.
+
+    Routing order:
+      1. safety / explicit system intents
+      2. deterministic built-in intents
+      3. learned aliases / skills (via injected resolvers)
+      4. AI fallback
+    """
 
     confidence_threshold: float = 0.85
+
+    def __init__(
+        self,
+        *,
+        app_resolver: Callable[[str], str | None] | None = None,
+        learned_skill_resolver: Callable[[str], dict[str, Any] | None] | None = None,
+    ) -> None:
+        self.app_resolver = app_resolver
+        self.learned_skill_resolver = learned_skill_resolver
+
+    def _resolve_app(self, raw: str) -> str | None:
+        app = _resolve_app_builtin(raw)
+        if app:
+            return app
+        if self.app_resolver is not None:
+            return self.app_resolver(raw)
+        return None
 
     def route(self, transcript: str) -> IntentDecision:
         text = " ".join((transcript or "").strip().split())
@@ -120,56 +146,53 @@ class IntentRouter:
         if _STOP_RE.match(text):
             return IntentDecision(
                 intent=IntentCategory.INTERRUPT,
-                confidence=0.99,
+                confidence=1.0,
                 route="stop",
                 tool_id="audio.stop",
-                arguments={},
-                parsed_arguments={},
                 needs_ai=False,
                 speak="De acuerdo.",
-                reason_code="interrupt_keyword",
+                reason_code="stop",
                 style_class="command",
             )
+
         if _SLEEP_RE.search(text):
             return IntentDecision(
                 intent=IntentCategory.SLEEP,
-                confidence=0.95,
+                confidence=0.98,
                 route="sleep",
                 needs_ai=False,
                 speak="Descanso.",
-                reason_code="sleep_phrase",
+                reason_code="sleep",
                 style_class="command",
             )
 
         m = _VOLUME_UP_RE.search(text)
         if m:
             delta = int(m.group(1)) if m.group(1) else 10
-            delta = max(1, min(30, delta))
             return IntentDecision(
                 intent=IntentCategory.LOCAL_CONTROL,
-                confidence=0.9,
+                confidence=0.95,
                 route="fast_path",
                 tool_id="audio.volume.set",
                 arguments={"delta": delta, "relative": "up"},
                 parsed_arguments={"delta": delta, "relative": "up"},
                 needs_ai=False,
-                speak="Listo.",
+                speak="Subo el volumen.",
                 reason_code="volume_up",
                 style_class="command",
             )
         m = _VOLUME_DOWN_RE.search(text)
         if m:
             delta = int(m.group(1)) if m.group(1) else 10
-            delta = max(1, min(30, delta))
             return IntentDecision(
                 intent=IntentCategory.LOCAL_CONTROL,
-                confidence=0.9,
+                confidence=0.95,
                 route="fast_path",
                 tool_id="audio.volume.set",
                 arguments={"delta": delta, "relative": "down"},
                 parsed_arguments={"delta": delta, "relative": "down"},
                 needs_ai=False,
-                speak="Listo.",
+                speak="Bajo el volumen.",
                 reason_code="volume_down",
                 style_class="command",
             )
@@ -178,20 +201,20 @@ class IntentRouter:
             level = max(0, min(100, int(m.group(1))))
             return IntentDecision(
                 intent=IntentCategory.LOCAL_CONTROL,
-                confidence=0.92,
+                confidence=0.96,
                 route="fast_path",
                 tool_id="audio.volume.set",
                 arguments={"level": level},
                 parsed_arguments={"level": level},
                 needs_ai=False,
-                speak="Listo.",
+                speak=f"Volumen al {level} por ciento.",
                 reason_code="volume_set",
                 style_class="command",
             )
         if _VOLUME_GET_RE.search(text):
             return IntentDecision(
                 intent=IntentCategory.LOCAL_CONTROL,
-                confidence=0.9,
+                confidence=0.94,
                 route="fast_path",
                 tool_id="audio.volume.get",
                 arguments={},
@@ -199,10 +222,11 @@ class IntentRouter:
                 reason_code="volume_get",
                 style_class="factual",
             )
+
         if _SYSTEM_RE.search(text):
             return IntentDecision(
                 intent=IntentCategory.SYSTEM,
-                confidence=0.9,
+                confidence=0.92,
                 route="fast_path",
                 tool_id="system.get_status",
                 arguments={},
@@ -210,10 +234,11 @@ class IntentRouter:
                 reason_code="system_status",
                 style_class="factual",
             )
+
         if _ACTIVE_RE.search(text):
             return IntentDecision(
                 intent=IntentCategory.LOCAL_CONTROL,
-                confidence=0.9,
+                confidence=0.92,
                 route="fast_path",
                 tool_id="window.active",
                 arguments={},
@@ -221,6 +246,7 @@ class IntentRouter:
                 reason_code="window_active",
                 style_class="factual",
             )
+
         if _LIST_WIN_RE.search(text):
             return IntentDecision(
                 intent=IntentCategory.LOCAL_CONTROL,
@@ -235,7 +261,7 @@ class IntentRouter:
 
         m = _OPEN_RE.search(text)
         if m:
-            app = _resolve_app(m.group(1))
+            app = self._resolve_app(m.group(1))
             if app:
                 return IntentDecision(
                     intent=IntentCategory.LOCAL_CONTROL,
@@ -261,7 +287,7 @@ class IntentRouter:
 
         m = _CLOSE_RE.search(text)
         if m:
-            app = _resolve_app(m.group(1))
+            app = self._resolve_app(m.group(1))
             if app:
                 return IntentDecision(
                     intent=IntentCategory.LOCAL_CONTROL,
@@ -278,7 +304,7 @@ class IntentRouter:
 
         m = _FOCUS_RE.search(text)
         if m:
-            app = _resolve_app(m.group(1))
+            app = self._resolve_app(m.group(1))
             if app:
                 return IntentDecision(
                     intent=IntentCategory.LOCAL_CONTROL,
@@ -328,13 +354,13 @@ class IntentRouter:
         if _VISION_RE.search(text):
             return IntentDecision(
                 intent=IntentCategory.VISION,
-                confidence=0.85,
+                confidence=0.8,
                 route="cursor",
-                tool_id="vision.inspect",
                 needs_ai=True,
-                reason_code="vision_inspect",
-                style_class="factual",
+                reason_code="vision",
+                style_class="research",
             )
+
         if _DEV_RE.search(text):
             return IntentDecision(
                 intent=IntentCategory.DEVELOPER,
@@ -344,6 +370,7 @@ class IntentRouter:
                 reason_code="developer",
                 style_class="developer",
             )
+
         if _WEB_RE.search(text):
             return IntentDecision(
                 intent=IntentCategory.WEB,
@@ -353,6 +380,47 @@ class IntentRouter:
                 reason_code="web_research",
                 style_class="research",
             )
+
+        # 3. learned skills/aliases before AI fallback
+        if self.learned_skill_resolver is not None:
+            learned = self.learned_skill_resolver(text)
+            if learned is not None:
+                if learned.get("ambiguity"):
+                    return IntentDecision(
+                        intent=IntentCategory.LEARNED,
+                        confidence=0.5,
+                        route="learned_skill",
+                        needs_ai=False,
+                        ambiguity=True,
+                        speak=learned.get("speak_text"),
+                        reason_code="learned_ambiguous",
+                        style_class="conversation",
+                        skill_id=None,
+                    )
+                if learned.get("route") == "learned_skill" and learned.get("skill_id"):
+                    return IntentDecision(
+                        intent=IntentCategory.LEARNED,
+                        confidence=float(learned.get("confidence") or 0.95),
+                        route="learned_skill",
+                        needs_ai=False,
+                        speak=None,
+                        reason_code="learned_skill",
+                        style_class="command",
+                        skill_id=learned["skill_id"],
+                    )
+                if learned.get("route") == "fast_path" and learned.get("tool_id"):
+                    return IntentDecision(
+                        intent=IntentCategory.LEARNED,
+                        confidence=float(learned.get("confidence") or 0.92),
+                        route="fast_path",
+                        tool_id=learned["tool_id"],
+                        arguments=dict(learned.get("arguments") or {}),
+                        parsed_arguments=dict(learned.get("arguments") or {}),
+                        needs_ai=False,
+                        speak="Listo.",
+                        reason_code="learned_alias",
+                        style_class="command",
+                    )
 
         return IntentDecision(
             intent=IntentCategory.CONVERSATION,
