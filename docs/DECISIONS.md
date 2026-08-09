@@ -631,3 +631,55 @@
 **Decisión:** Unificar reporte `CapabilityStatus` (`SUPPORTED`, `NOT_IMPLEMENTED`, `REGISTERED_NOT_IMPLEMENTED`, `DEFERRED`, `POLICY_DENIED`, `APP_NOT_REGISTERED`, `ACTION_REQUIRES_CONFIRMATION`, `BACKEND_UNAVAILABLE`, `MODEL_CAPABILITY_UNKNOWN`, …). Tools F0 `file.search` / `file.open` / `task.run_registered` se marcan `DEFERRED` / not implemented en broker.
 
 **Consecuencia:** F10-08 — distinguir “no existe handler” de “política negó”.
+
+## ADR-0111 — Learned behavior is declarative, never executable code
+
+**Decisión:** `LearnedSkill` solo puede contener datos (YAML/JSON) con Tool IDs canónicos. Prohibido generar/ejecutar Python, JS, shell o scripts arbitrarios.
+
+## ADR-0112 — Skills reference canonical Tool IDs
+
+**Decisión:** Cada step referencia IDs del Tool Catalog / ToolRegistry. No aliases internos inventados (`spotify.open`).
+
+## ADR-0113 — Policy evaluated at every skill execution
+
+**Decisión:** Guardar un skill no congela permisos. Cada step re-evalúa PolicyEngine vía ToolBroker.
+
+## ADR-0114 — Explicit local-user authority required for persistent learning
+
+**Decisión:** Persistencia requiere `LearningAuthority.LOCAL_USER_EXPLICIT`. WebContext, MemoryContext y VisualContext no pueden crear proposals por sí solos.
+
+## ADR-0115 — Corrections create proposals before persistence
+
+**Decisión:** Frases de corrección producen `BehaviorCorrectionProposal` confirmable; nunca mutan aliases/skills en silencio.
+
+## ADR-0116 — Learned skills separate from Obsidian memory
+
+**Decisión:** Obsidian = memoria humana. `LearnedSkillRepository` = comportamiento ejecutable. Opcional Markdown de inspección, nunca fuente ejecutable única.
+
+## ADR-0117 — App enrollment uses discovered verified candidates
+
+**Decisión:** Apps nuevas pasan por `InstalledApplicationDiscovery` + confirmación. El modelo no inventa executable paths.
+
+## ADR-0118 — App enrollment starts with minimal manifest
+
+**Decisión:** Apps aprendidas: open/focus según policy; `supports_uia=false`; sin manifests UIA mutantes inferidos.
+
+## ADR-0119 — Built-in safety intents cannot be shadowed
+
+**Decisión:** `ReservedPhraseRegistry` + orden de routing (safety primero) impiden que triggers aprendidos reemplacen detente/duerme/confirm.
+
+## ADR-0120 — Adaptive suggestions disabled by default
+
+**Decisión:** `adaptive_suggestions_enabled=false` inicialmente. Propose, never silently learn.
+
+## ADR-0121 — No autonomous source-code self modification
+
+**Decisión:** Adaptive learning ≠ self-modification. F11 no edita el código de Jarvis automáticamente.
+
+## ADR-0122 — Developer Mode is the only path for code self-improvement
+
+**Decisión:** `ImprovementSuggestion` puede enlazar a ChangePlan (F7) solo tras confirmación explícita del usuario.
+
+## ADR-0123 — Learned behavior survives model changes
+
+**Decisión:** Skills/aliases viven en jarvis-core (YAML+SQLite), independientes de `conversation_model` / Cursor.

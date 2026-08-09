@@ -72,6 +72,18 @@ Suite hardware (manual): `pytest tests/hardware -m hardware`.
 
 Ver `AUDIO_ARCHITECTURE.md` y `CONVERSATIONAL_UX.md`. Variables: `JARVIS_AUDIO_MODE=fake|hardware`, `JARVIS_WHISPER_MODEL`, `JARVIS_VOICE_DEBUG=1` (devuelve transcripción y respuesta en el cuerpo HTTP para depurar; nunca se persiste), `JARVIS_WAKE_MODE=push_to_talk|fake`, `JARVIS_TTS_STREAM=1` (TTS incremental por oraciones), `JARVIS_CONVERSATION_IDLE_MS`. Arranque integrado: `scripts/run-integrated.ps1`. Diagnóstico UX: `jarvis-diag voice-trace`, `jarvis-diag capability-matrix`.
 
+### Fase 11 — Learned Skills
+
+```powershell
+.\.venv\Scripts\jarvis-diag.exe learning-status
+.\.venv\Scripts\jarvis-diag.exe skills
+.\.venv\Scripts\jarvis-diag.exe vocabulary
+# Teach via interactive:
+.\.venv\Scripts\jarvis-interactive.exe --text "aprende una rutina" --text "modo prueba" --text "abre la calculadora" --text "terminé" --text "sí"
+```
+
+Skills de usuario viven en `data/skills/` (gitignored). Apps aprendidas en `data/windows/apps/`. Markers opt-in: `learned_skills_real`, `application_enrollment_real`.
+
 ## Cursor SDK (Fase 3)
 
 ```powershell

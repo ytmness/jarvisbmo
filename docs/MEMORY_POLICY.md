@@ -8,15 +8,18 @@
 
 ## 1. Propósito
 
-Definir qué se recuerda, dónde se guarda, por cuánto tiempo y con qué garantías. Jarvis distingue tres memorias:
+Definir qué se recuerda, dónde se guarda, por cuánto tiempo y con qué garantías. Jarvis distingue **cuatro** planos de memoria/comportamiento:
 
-| Memoria | Almacén | Inspeccionable por humano | Mutabilidad |
+| Plano | Almacén | Inspeccionable por humano | Mutabilidad |
 |---|---|---|---|
 | Humana | Obsidian Markdown (fuera del repo) | Sí (primera clase) | L2 + confirmación (`obsidian.note.upsert`) |
 | Operativa | SQLite | Vía UI/export auditoría | Automática (sistema) |
 | Estructural | Graphify artifacts | Reportes/JSON | Rebuild/update controlado |
+| Comportamiento aprendido (F11) | `LearnedSkillRepository` (`data/skills/*.yaml` + SQLite `0011`) | Sí (dry-run / inspect) | Confirmación explícita del usuario local |
 
-Fase 5 implementa el plano humano vía `MemoryBackend` / `ContextPack`. Ver `MEMORY_ARCHITECTURE.md`.
+**Separación crítica (F11):** Obsidian = memoria legible humana. `LearnedSkillRepository` = comportamiento ejecutable declarativo. No mezclar: una nota Obsidian nunca es fuente ejecutable de skills, y un skill nunca sustituye una nota de conocimiento.
+
+Fase 5 implementa el plano humano vía `MemoryBackend` / `ContextPack`. Ver `MEMORY_ARCHITECTURE.md`. Learned skills: `LEARNED_SKILLS.md`, `SKILL_PERSISTENCE.md`.
 
 ---
 

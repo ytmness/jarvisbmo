@@ -2,7 +2,7 @@
 
 **Estado:** Normativo (Fase 0)
 **Propietario:** ArchStack LLC
-**Última revisión:** 2026-08-06
+**Última revisión:** 2026-08-08
 
 ---
 
@@ -327,8 +327,15 @@ Si el planificador solicita una capacidad no registrada:
 
 ---
 
+## 16bis. Learned Skills (Fase 11)
+
+Aprender un skill **no** amplia permisos. Cada ejecución de cada step re-evalúa PolicyEngine. Prohibido persistir `skip_confirmation`, `override_policy`, `admin` o `allow_shell` en definiciones aprendidas. Ver [SKILL_SECURITY.md](SKILL_SECURITY.md).
+
+---
+
 ## 17. Historial
 
 | Fecha | Cambio |
 |---|---|
 | 2026-08-06 | Creación inicial Fase 0 |
+| 2026-08-08 | Nota F11: skills no congelan ni amplían permisos |

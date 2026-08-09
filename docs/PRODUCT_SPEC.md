@@ -265,6 +265,20 @@ El ciclo de voz multi-turno vive en el **Conversation Runtime** (máquina ortogo
 
 Detalle: [CONVERSATION_RUNTIME.md](CONVERSATION_RUNTIME.md), [CONVERSATIONAL_UX.md](CONVERSATIONAL_UX.md).
 
+## 9.7 Teach Mode / Learned Skills (Fase 11)
+
+Jarvis puede aprender comportamiento del usuario **sin** modificar su propio código:
+
+- Teach Mode conversacional (directo, por demostración canónica, por corrección) → `LearnedSkill` / `LearnedAlias` declarativos.
+- Orden de routing: safety → built-in → learned → AI fallback.
+- Cada step de un skill pasa por PolicyEngine + ToolBroker; guardar no congela permisos.
+- Apps nuevas vía enrollment seguro (`InstalledApplicationDiscovery` + confirmación); manifest mínimo.
+- Adaptive suggestions deshabilitadas por defecto; propose never silently learn.
+- Separado de Obsidian: skills ejecutables ≠ notas humanas.
+- Sin macros de mouse/teclado, shell, ni self-coding autónomo.
+
+Detalle: [PHASE_11_IMPLEMENTATION.md](PHASE_11_IMPLEMENTATION.md), [TEACH_MODE.md](TEACH_MODE.md), [SELF_IMPROVEMENT_BOUNDARY.md](SELF_IMPROVEMENT_BOUNDARY.md).
+
 ## 10. Estados de UX
 
 | Estado | Señal | Comportamiento |
@@ -382,5 +396,6 @@ No se instalan dependencias en Fase 0. Hechos verificados el 2026-08-06:
 | Fecha | Cambio |
 |---|---|
 | 2026-08-08 | §9.6 Conversation Runtime (Fase 10) |
+| 2026-08-08 | §9.7 Teach Mode / Learned Skills (Fase 11) |
 | 2026-08-08 | Pregunta #4 wake-word marcada decidida (PTT default + WakeWordBackend; NC/Whisper continuo prohibidos) |
 | 2026-08-06 | Creación inicial Fase 0 |

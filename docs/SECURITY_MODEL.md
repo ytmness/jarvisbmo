@@ -369,6 +369,18 @@ Ver [THREAT_MODEL_PHASE_10.md](THREAT_MODEL_PHASE_10.md). Controles clave:
 - Barge-in por keyword local; sin Cursor en el detector de interrupción.
 - Vision AI release sigue gated por capability por modelo (`UNKNOWN` hasta rotación).
 
+## 17ter. Fase 11 — Learned Skills (resumen de controles)
+
+Ver [THREAT_MODEL_PHASE_11.md](THREAT_MODEL_PHASE_11.md). Controles clave:
+
+- Skills = configuración no confiable revalidada en cada load.
+- Solo Tool IDs canónicos; sin shell/código/`executable_path` del modelo.
+- Policy re-evaluada en cada step; guardar no autoriza permanentemente.
+- `LearningAuthority.LOCAL_USER_EXPLICIT`; Web/Memory/Vision no enseñan.
+- Safety phrases no sombreables; sin skill recursion.
+- App enrollment: discovery local + confirmación + manifest mínimo.
+- Adaptive suggestions off por defecto; sin self-modifying code.
+
 ---
 
 ## 18. Historial
@@ -377,3 +389,4 @@ Ver [THREAT_MODEL_PHASE_10.md](THREAT_MODEL_PHASE_10.md). Controles clave:
 |---|---|
 | 2026-08-06 | Creación inicial Fase 0 |
 | 2026-08-08 | Controles Conversation Runtime (Fase 10) |
+| 2026-08-08 | Controles Learned Skills (Fase 11) |

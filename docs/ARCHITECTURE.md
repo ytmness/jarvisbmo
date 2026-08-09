@@ -444,6 +444,17 @@ Modo: SQLite + WAL. Una escritura dominante (core). Sin servidor externo en Fase
 - Runner: `jarvis-interactive`; diagnóstico: `jarvis-diag conversation-*` / `runtime-status`.
 - Documentación: `CONVERSATION_RUNTIME.md`, `PHASE_10_IMPLEMENTATION.md`, `INTENT_ROUTER.md`, `FAST_PATH.md`, ADR-0095–0110.
 
+### 15.9 Teach Mode / Learned Skills (Fase 11)
+
+- Plano de comportamiento aprendido: `LearnedSkillService` (`jarvis_core/learning/`).
+- Flujo: Audio → IntentRouter (safety → built-in → **LearnedBehaviorResolver** → AI) → `SkillExecutor` (cada step vía Policy/Broker).
+- Skills declarativos en `data/skills/*.yaml` + metadata SQLite `0011_learned_skills.sql`; apps aprendidas en `data/windows/apps/`.
+- Teach Mode (`TeachSession`) graba acciones canónicas Jarvis, no macros de mouse/teclado.
+- Correcciones y preferencias crean proposals confirmables; `adaptive_suggestions_enabled=false` por defecto.
+- Sin self-modification de código (Developer Mode sigue siendo el único camino).
+- API: `/v1/skills/*`, `/v1/learning/*`; CLI: `jarvis-diag skills|learning-status|vocabulary`.
+- Docs: `PHASE_11_IMPLEMENTATION.md`, `TEACH_MODE.md`, `LEARNED_SKILLS.md`, ADR-0111+.
+
 ---
 
 ## 16. Layout del monorepo (objetivo)

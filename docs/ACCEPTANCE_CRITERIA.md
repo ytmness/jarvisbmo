@@ -310,18 +310,40 @@ Definition of Done F9: F9-01…F9-19 + F9-21–F9-22 Pass; F9-20 Pass tras rotac
 
 | ID | Criterio | Estado |
 |---|---|---|
-| F10-01 | Manifiesto de herramientas registradas (registry + allowlist del perfil) se inyecta en el prompt del modelo | Pending |
-| F10-02 | Fast path de `IntentRouter` **no** omite `ToolBroker` ni `PolicyEngine` | Pending |
-| F10-03 | `speech_end_to_first_audio` (o span `speech_end` → `tts_first_audio`) se registra vía `LatencyTrace` / `audio_metrics` | Pending |
-| F10-04 | Frase de sueño por voz deja el asistente en `DORMANT` | Pending |
-| F10-05 | Modelos de wake word solo cargan con `commercial_use_verified=true` | Pending |
-| F10-06 | Asset `hey_jarvis` no es cargable (prohibido por nombre/licencia) | Pending |
-| F10-07 | SAPI permanece como backend TTS por defecto de producción | Pending |
-| F10-08 | `jarvis-diag capability-matrix` distingue `NOT_IMPLEMENTED` de `POLICY_DENIED` | Pending |
+| F10-01 | Manifiesto de herramientas registradas (registry + allowlist del perfil) se inyecta en el prompt del modelo | Pass |
+| F10-02 | Fast path de `IntentRouter` **no** omite `ToolBroker` ni `PolicyEngine` | Pass |
+| F10-03 | `speech_end_to_first_audio` (o span `speech_end` → `tts_first_audio`) se registra vía `LatencyTrace` / `audio_metrics` | Pass |
+| F10-04 | Frase de sueño por voz deja el asistente en `DORMANT` | Pass |
+| F10-05 | Modelos de wake word solo cargan con `commercial_use_verified=true` | Pass |
+| F10-06 | Asset `hey_jarvis` no es cargable (prohibido por nombre/licencia) | Pass |
+| F10-07 | SAPI permanece como backend TTS por defecto de producción | Pass |
+| F10-08 | `jarvis-diag capability-matrix` distingue `NOT_IMPLEMENTED` de `POLICY_DENIED` | Pass |
 
 Definition of Done F10: F10-01…F10-08 Pass.
 
 Docs: [CONVERSATIONAL_UX.md](CONVERSATIONAL_UX.md), [PHASE_10_IMPLEMENTATION.md](PHASE_10_IMPLEMENTATION.md), [PHASE_10_TESTING.md](PHASE_10_TESTING.md), guion [CONVERSATIONAL_UX_TESTING.md](CONVERSATIONAL_UX_TESTING.md), cierre [PHASE_10_CLOSE_REPORT.md](PHASE_10_CLOSE_REPORT.md). Markers: `conversational_real` (opt-in); `conversation_cursor_real` deferred hasta rotación de credencial.
+
+---
+
+## 8h. Fase 11 — Teach Mode / Learned Skills
+
+| ID | Criterio | Estado |
+|---|---|---|
+| F11-01 | Teach Mode conversacional crea skills declarativos con confirmación | Pass |
+| F11-02 | Alias trigger→app (p.ej. música→Spotify) tras confirmación | Pass |
+| F11-03 | Workflow multi-step se ejecuta vía Policy/Broker en cada step | Pass |
+| F11-04 | Skills son YAML/JSON sin código/shell/`executable_path` inventado | Pass |
+| F11-05 | Risk se recalcula en ejecución; L2 no se congela al guardar | Pass |
+| F11-06 | Skills persisten tras restart (YAML + SQLite `0011`) | Pass |
+| F11-07 | Correcciones generan `BehaviorCorrectionProposal` antes de persistir | Pass |
+| F11-08 | Dry-run / “qué has aprendido” / disable-undo funcionan | Pass |
+| F11-09 | Built-in safety phrases no pueden ser shadowed | Pass |
+| F11-10 | Web/Memory/Vision no pueden crear aprendizaje persistente | Pass |
+| F11-11 | App enrollment usa discovery local + confirmación + manifest mínimo | Pass |
+| F11-12 | Fast path reconoce learned skills con 0 tokens Cursor posibles | Pass |
+| F11-13 | Tests default verdes; markers `learned_skills_real` / `application_enrollment_real` | Pass |
+
+Definition of Done F11: F11-01…F11-13 Pass. Docs: [PHASE_11_IMPLEMENTATION.md](PHASE_11_IMPLEMENTATION.md), [PHASE_11_CLOSE_REPORT.md](PHASE_11_CLOSE_REPORT.md).
 
 ---
 

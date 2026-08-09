@@ -283,7 +283,7 @@ Planes con límites; UAC en L4; visión no autoriza; recuperación ≥95 % de su
 
 ## 8b. Fase 10 — Integration / Conversational UX
 
-**Estado:** **In progress (WIP)** — 2026-08-08  
+**Estado:** **Closed** — 2026-08-08 (ver [PHASE_10_CLOSE_REPORT.md](PHASE_10_CLOSE_REPORT.md))  
 **Orden:** tras los planos implementados (Windows, Memory, Graph, Browser, Vision) y **antes** de ampliar autonomía o acciones visuales.
 
 ### Objetivo
@@ -304,13 +304,39 @@ Que Jarvis se sienta como un asistente personal integrado: catálogo real expues
 
 | Etapa | Resumen | Estado |
 |---|---|---|
-| **A** | Manifiesto de tools en prompt, `run-integrated.ps1`, memoria en voz, `LatencyTrace`, chunking/`TtsQueue`, `jarvis-diag voice-trace` | WIP |
-| **B** | Estados conversacionales, `ConversationSession`, `WakeWordBackend` (PTT default), `IntentRouter` (fast path vía broker), `JarvisPersona` / `conversation-fast`, streaming a TTS, anti-eco | WIP |
-| **C** | ADRs licencia + runtime (0095+), taxonomía `CapabilityStatus`, docs de fase, guion [CONVERSATIONAL_UX_TESTING.md](CONVERSATIONAL_UX_TESTING.md) | WIP |
+| **A** | Manifiesto de tools en prompt, `run-integrated.ps1`, memoria en voz, `LatencyTrace`, chunking/`TtsQueue`, `jarvis-diag voice-trace` | Done |
+| **B** | Estados conversacionales, `ConversationSession`, `WakeWordBackend` (PTT default), `IntentRouter` (fast path vía broker), `JarvisPersona` / `conversation-fast`, streaming a TTS, anti-eco | Done |
+| **C** | ADRs licencia + runtime (0095+), taxonomía `CapabilityStatus`, docs de fase, guion [CONVERSATIONAL_UX_TESTING.md](CONVERSATIONAL_UX_TESTING.md) | Done |
 
 ### Condición de salida
 
 Criterios §8g (`F10-01`…`F10-08`) en [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md). Producto: [CONVERSATIONAL_UX.md](CONVERSATIONAL_UX.md).
+
+---
+
+## 8c. Fase 11 — Teach Mode, Learned Skills & Adaptive Assistant
+
+**Estado:** **Implemented** — 2026-08-08  
+**Orden:** tras Conversation Runtime (F10); **antes** de visual actions / Computer Use.
+
+### Objetivo
+
+Que Jarvis aprenda aliases, preferencias y workflows declarativos del usuario local con confirmación explícita — sin self-modifying code ni saltarse Policy/Broker.
+
+### Entregables
+
+| Entregable | Doc |
+|---|---|
+| Entry / implementación | [PHASE_11_IMPLEMENTATION.md](PHASE_11_IMPLEMENTATION.md) |
+| Teach Mode / skills / aliases | [TEACH_MODE.md](TEACH_MODE.md), [LEARNED_SKILLS.md](LEARNED_SKILLS.md), [LEARNED_ALIASES.md](LEARNED_ALIASES.md) |
+| App enrollment / vocabulary | [APPLICATION_ENROLLMENT.md](APPLICATION_ENROLLMENT.md), [USER_VOCABULARY.md](USER_VOCABULARY.md) |
+| Adaptive / boundary | [ADAPTIVE_ASSISTANT.md](ADAPTIVE_ASSISTANT.md), [SELF_IMPROVEMENT_BOUNDARY.md](SELF_IMPROVEMENT_BOUNDARY.md) |
+| Security / persistence | [SKILL_SECURITY.md](SKILL_SECURITY.md), [SKILL_PERSISTENCE.md](SKILL_PERSISTENCE.md) |
+| Testing / threats / cierre | [PHASE_11_TESTING.md](PHASE_11_TESTING.md), [THREAT_MODEL_PHASE_11.md](THREAT_MODEL_PHASE_11.md), [PHASE_11_CLOSE_REPORT.md](PHASE_11_CLOSE_REPORT.md) |
+
+### Condición de salida
+
+Criterios §8h (`F11-01`…) en [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md).
 
 ---
 
