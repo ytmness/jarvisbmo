@@ -97,6 +97,7 @@ class SkillValidator:
             )
 
     def _validate_steps(self, steps: list[SkillStep]) -> None:
+        ui_tools = {"ui.invoke", "ui.set_value", "ui.select", "ui.toggle"}
         for step in steps:
             if self.known_tool_ids and step.tool not in self.known_tool_ids:
                 raise SkillValidationError("unknown_tool", f"unknown tool id: {step.tool}")
@@ -104,6 +105,32 @@ class SkillValidator:
             # Explicit bans
             if "executable_path" in step.args:
                 raise SkillValidationError("executable_path", "raw executable_path not allowed")
+            if step.tool in ui_tools:
+                self._validate_ui_step(step)
+
+    def _validate_ui_step(self, step: SkillStep) -> None:
+        args = step.args or {}
+        if "window_id" in args or "hwnd" in args or "runtime_identity" in args:
+            raise SkillValidationError(
+                "ui_step_requires_selector",
+                "ui.* skill steps must not store runtime window_id/hwnd",
+            )
+        app_id = args.get("application_id") or args.get("executable_id")
+        selector = args.get("selector")
+        if not app_id or not isinstance(selector, dict):
+            raise SkillValidationError(
+                "ui_step_requires_selector",
+                "ui.* steps require {application_id, selector}",
+            )
+        if not (selector.get("automation_id") or selector.get("name")):
+            raise SkillValidationError(
+                "ui_step_requires_selector",
+                "selector needs automation_id or name",
+            )
+        # Reject coordinate / keyboard injection keys
+        for banned in ("x", "y", "coords", "coordinates", "keys", "send_keys", "type_keys", "click"):
+            if banned in args or banned in selector:
+                raise SkillValidationError("forbidden_key", f"forbidden key in ui step: {banned}")
 
     def _reject_forbidden(self, payload: Any) -> None:
         if isinstance(payload, dict):

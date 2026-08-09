@@ -18,6 +18,7 @@ from jarvis_core.learning.repository import LearnedSkillRepository
 from jarvis_core.learning.resolver import LearnedBehaviorResolver
 from jarvis_core.learning.risk import SkillRiskAggregator
 from jarvis_core.learning.teach_session import TeachSessionManager
+from jarvis_core.learning.ui_enrollment import UIAutomationEnrollmentService
 from jarvis_core.learning.validator import SkillValidator
 from jarvis_core.learning.vocabulary import UserVocabulary
 
@@ -43,6 +44,7 @@ class LearnedSkillService:
         vocabulary: UserVocabulary | None = None,
         compiler: SkillCompiler | None = None,
         limits: LearningLimits | None = None,
+        ui_enrollment: UIAutomationEnrollmentService | None = None,
     ) -> None:
         self.repository = repository
         self.resolver = resolver
@@ -58,6 +60,7 @@ class LearnedSkillService:
             resolve_app=self.resolver.resolve_application_alias,
         )
         self.limits = limits or LearningLimits()
+        self.ui_enrollment = ui_enrollment
         self.pending_skill_execution: dict[str, Any] | None = None
         self.last_learning: dict[str, Any] = {}
 
@@ -99,6 +102,10 @@ class LearnedSkillService:
             executable_registry.load_learned(data_dir / "windows" / "apps")
         adaptive = AdaptiveAssistant(db, limits=limits)
         persona = PersonaLearningService(db)
+        ui_enrollment = UIAutomationEnrollmentService(
+            manifests_dir=root / "config" / "windows" / "manifests",
+            learned_apps_dir=data_dir / "windows" / "apps",
+        )
         return cls(
             repository=repo,
             resolver=resolver,
@@ -111,6 +118,7 @@ class LearnedSkillService:
             vocabulary=vocab,
             compiler=compiler,
             limits=limits,
+            ui_enrollment=ui_enrollment,
         )
 
     def handle_turn(

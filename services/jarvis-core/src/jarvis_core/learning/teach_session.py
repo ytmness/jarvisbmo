@@ -28,6 +28,45 @@ _DONE = re.compile(r"^(?:termin[eé]|eso\s+es\s+todo|listo)$", re.I)
 _SAVE_AS = re.compile(r"^(?:gu[aá]rdalo(?:\s+como\s+(.+))?)$", re.I)
 _CONFIRM_YES = re.compile(r"^(?:s[ií]|sí|confirmo|guarda(?:lo)?|ok|vale)$", re.I)
 _CONFIRM_NO = re.compile(r"^(?:no|niego|cancel(?:a|ar))$", re.I)
+
+_UI_TOOLS = frozenset({"ui.invoke", "ui.set_value", "ui.select", "ui.toggle"})
+
+
+def canonicalize_ui_args(tool_id: str, arguments: dict[str, Any]) -> dict[str, Any]:
+    """Persist declarative selectors for ui.* — never window_id/hwnd/runtime refs."""
+    args = dict(arguments or {})
+    if tool_id not in _UI_TOOLS:
+        # Strip ephemeral window ids from non-ui tools when present
+        args.pop("window_id", None)
+        return args
+    selector = args.get("selector") or {}
+    if hasattr(selector, "model_dump"):
+        selector = selector.model_dump(mode="json")
+    app_id = (
+        args.get("application_id")
+        or args.get("executable_id")
+        or (selector.get("application_id") if isinstance(selector, dict) else None)
+    )
+    out: dict[str, Any] = {
+        "application_id": app_id,
+        "selector": {
+            k: v
+            for k, v in {
+                "automation_id": (selector or {}).get("automation_id"),
+                "control_type": (selector or {}).get("control_type"),
+                "name": (selector or {}).get("name"),
+            }.items()
+            if v is not None
+        },
+    }
+    if args.get("control_id") or args.get("control_semantic_id"):
+        out["control_semantic_id"] = args.get("control_semantic_id") or args.get("control_id")
+    if tool_id == "ui.set_value" and "value" in args:
+        # Never persist secrets; teach mode stores opaque length for sensitive looks.
+        value = str(args.get("value") or "")
+        out["value"] = value[:4096]
+    return out
+
 _NAME_HINT = re.compile(r"^(?:se\s+llama|ll[aá]mala|nombre)\s+(.+)$", re.I)
 
 
@@ -141,7 +180,8 @@ class TeachSessionManager:
             self._active.state = TeachSessionState.BUILDING
         if self._active.state != TeachSessionState.BUILDING:
             return None
-        self._active.recorded_steps.append(SkillStep(tool=tool_id, args=dict(arguments)))
+        canonical_args = canonicalize_ui_args(tool_id, arguments)
+        self._active.recorded_steps.append(SkillStep(tool=tool_id, args=canonical_args))
         self._active.updated_at = datetime.now(timezone.utc)
         return self._active
 

@@ -25,9 +25,37 @@ class SkillExecutor:
         repository: LearnedSkillRepository,
         *,
         risk: SkillRiskAggregator | None = None,
+        resolve_window_id: Callable[[str], Awaitable[str | None]] | None = None,
     ) -> None:
         self.repo = repository
         self.risk = risk or SkillRiskAggregator()
+        self.resolve_window_id = resolve_window_id
+
+    async def _materialize_args(self, tool: str, args: dict[str, Any]) -> dict[str, Any]:
+        """Resolve declarative ui selectors to runtime window_id."""
+        ui_tools = {"ui.invoke", "ui.set_value", "ui.select", "ui.toggle"}
+        out = dict(args)
+        if tool not in ui_tools:
+            return out
+        app_id = out.pop("application_id", None) or out.pop("executable_id", None)
+        selector = out.get("selector") or {}
+        if "window_id" in out:
+            # Prefer resolving fresh application window; drop stale ids.
+            out.pop("window_id", None)
+        if app_id and self.resolve_window_id is not None:
+            wid = await self.resolve_window_id(app_id)
+            if not wid:
+                raise RuntimeError(f"WINDOW_NOT_FOUND:{app_id}")
+            out["window_id"] = wid
+        if "control_semantic_id" in out:
+            out["control_id"] = out.pop("control_semantic_id")
+        if isinstance(selector, dict):
+            out["selector"] = {
+                k: v
+                for k, v in selector.items()
+                if k in {"automation_id", "control_type", "name", "class_name", "ancestors", "index", "allow_index"}
+            }
+        return out
 
     async def run(
         self,
@@ -57,10 +85,36 @@ class SkillExecutor:
                 if idx < len(live.risk_summary.per_step)
                 else RiskLevel.L1
             )
+            try:
+                runtime_args = await self._materialize_args(step.tool, dict(step.args))
+            except Exception as exc:  # noqa: BLE001
+                failed += 1
+                outcomes.append(
+                    SkillStepOutcome(
+                        index=idx,
+                        tool=step.tool,
+                        args=step.args,
+                        status="FAILED",
+                        error_code=str(exc).split(":", 1)[0],
+                    )
+                )
+                if skill.failure_policy == "stop_on_failure":
+                    for j in range(idx + 1, len(live.steps)):
+                        outcomes.append(
+                            SkillStepOutcome(
+                                index=j,
+                                tool=live.steps[j].tool,
+                                args=live.steps[j].args,
+                                status="SKIPPED",
+                            )
+                        )
+                    break
+                continue
+
             result = await submit_tool(
                 session_id,
                 tool_id=step.tool,
-                arguments=dict(step.args),
+                arguments=runtime_args,
                 expected_risk=step_risk,
             )
             status_val = getattr(result.status, "value", str(result.status))
@@ -90,7 +144,7 @@ class SkillExecutor:
                     "next_index": idx,
                     "confirmation_id": conf_id,
                     "tool_id": step.tool,
-                    "arguments": dict(step.args),
+                    "arguments": dict(runtime_args),
                     "challenge": getattr(result, "challenge", None),
                     "expected_risk": step_risk.value,
                     "action_id": getattr(result, "action_id", None),
