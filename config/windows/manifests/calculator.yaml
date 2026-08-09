@@ -1,22 +1,20 @@
 executable_id: calculator
-manifest_version: 1
+manifest_version: 2
 enabled: true
 allow_inspect: true
 allow_find: true
 forbidden_elements: []
 sensitive_regions: []
 controls:
-  digit_7:
+  digit_0:
     selector:
-      automation_id: num7Button
+      automation_id: num0Button
       control_type: Button
-      allow_index: false
     actions:
       invoke:
         allowed: true
         risk: L1
-        postconditions:
-          - display_updated
+        postconditions: [display_updated]
   digit_1:
     selector:
       automation_id: num1Button
@@ -25,8 +23,79 @@ controls:
       invoke:
         allowed: true
         risk: L1
-        postconditions:
-          - display_updated
+        postconditions: [display_updated]
+  digit_2:
+    selector:
+      automation_id: num2Button
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions: [display_updated]
+  digit_3:
+    selector:
+      automation_id: num3Button
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions: [display_updated]
+  digit_4:
+    selector:
+      automation_id: num4Button
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions: [display_updated]
+  digit_5:
+    selector:
+      automation_id: num5Button
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions: [display_updated]
+  digit_6:
+    selector:
+      automation_id: num6Button
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions: [display_updated]
+  digit_7:
+    selector:
+      automation_id: num7Button
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions: [display_updated]
+  digit_8:
+    selector:
+      automation_id: num8Button
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions: [display_updated]
+  digit_9:
+    selector:
+      automation_id: num9Button
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions: [display_updated]
   plus:
     selector:
       automation_id: plusButton
@@ -35,8 +104,34 @@ controls:
       invoke:
         allowed: true
         risk: L1
-        postconditions:
-          - display_updated
+        postconditions: [display_updated]
+  minus:
+    selector:
+      automation_id: minusButton
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions: [display_updated]
+  multiply:
+    selector:
+      automation_id: multiplyButton
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions: [display_updated]
+  divide:
+    selector:
+      automation_id: divideButton
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions: [display_updated]
   equals:
     selector:
       automation_id: equalButton
@@ -45,5 +140,27 @@ controls:
       invoke:
         allowed: true
         risk: L1
-        postconditions:
-          - display_updated
+        postconditions: [display_updated]
+  clear:
+    selector:
+      automation_id: clearButton
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions: [display_updated]
+  clear_entry:
+    selector:
+      automation_id: clearEntryButton
+      control_type: Button
+    actions:
+      invoke:
+        allowed: true
+        risk: L1
+        postconditions: [display_updated]
+  result:
+    selector:
+      automation_id: CalculatorResults
+      control_type: Text
+    actions: {}

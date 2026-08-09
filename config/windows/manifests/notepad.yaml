@@ -1,11 +1,16 @@
 executable_id: notepad
-manifest_version: 1
+manifest_version: 2
 enabled: true
 allow_inspect: true
 allow_find: true
 forbidden_elements:
   - password
-sensitive_regions: []
+  - Save As
+  - print
+sensitive_regions:
+  - password
+  - pin
+  - credential
 controls:
   editor:
     selector:
@@ -17,3 +22,4 @@ controls:
         risk: L2
         postconditions:
           - document_text_changed
+# Deliberately absent: Save As, print, overwrite, File menu destructive dialogs.

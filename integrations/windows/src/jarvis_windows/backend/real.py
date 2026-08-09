@@ -160,6 +160,18 @@ class RealWindowsAutomationBackend:
         except UiaError as exc:
             raise BackendError(exc.code, exc.message) from exc
 
+    async def get_value_ui(self, window: WindowRef, element: UIElementRef) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(self._uia.get_value, window, element)
+        except UiaError as exc:
+            raise BackendError(exc.code, exc.message) from exc
+
+    async def is_selected_ui(self, window: WindowRef, element: UIElementRef) -> dict[str, Any]:
+        try:
+            return await asyncio.to_thread(self._uia.is_selected, window, element)
+        except UiaError as exc:
+            raise BackendError(exc.code, exc.message) from exc
+
     async def get_volume(self) -> VolumeState:
         try:
             return await asyncio.to_thread(self._audio.get)

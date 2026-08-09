@@ -215,27 +215,183 @@ class WindowsControlService:
     async def find(self, args: dict[str, Any]) -> dict[str, Any]:
         window = await self.backend.revalidate_window(self._require_window(args["window_id"]))
         selector = UISelector(**(args.get("selector") or {}))
-        el = await self.backend.find_ui(window, selector)
-        return {"element": el.model_dump(mode="json")}
+        from jarvis_core.windows_control.element_resolver import UIElementResolver
+
+        resolution = await UIElementResolver(self.backend).resolve(window, selector)
+        if resolution.state.value != "RESOLVED" or resolution.element is None:
+            return {
+                "error_code": resolution.reason_code or WindowsErrorCode.UIA_ELEMENT_NOT_FOUND.value,
+                "state": resolution.state.value,
+                "candidates": [c.model_dump(mode="json") for c in resolution.candidates],
+            }
+        return {"element": resolution.element.model_dump(mode="json"), "state": resolution.state.value}
 
     async def ui_action(self, tool_id: str, args: dict[str, Any], *, action_id: str) -> dict[str, Any]:
+        from jarvis_core.windows_control.dialog_guard import DialogGuard
+        from jarvis_core.windows_control.element_resolver import (
+            UIElementResolver,
+            is_sensitive_for_set_value,
+        )
+        from jarvis_windows_contracts.models import ActionResultSemantics, map_verification_to_semantics
+
         requested = _now()
         window = await self.backend.revalidate_window(self._require_window(args["window_id"]))
+
+        # Unexpected dialog before mutation
+        dialog = await DialogGuard.check_window(self.backend, window)
+        if dialog is not None:
+            return {
+                **dialog,
+                "action_id": action_id,
+                "tool_id": tool_id,
+                "verification": VerificationStatus.FAILED.value,
+                "action_result": ActionResultSemantics.ACTION_FAILED.value,
+            }
+
         selector = UISelector(**(args.get("selector") or {}))
-        element = await self.backend.find_ui(window, selector)
-        if element.sensitive and tool_id == "ui.set_value":
-            return _err(WindowsErrorCode.UIA_SENSITIVE_ELEMENT, action_id, tool_id)
-        if tool_id == "ui.invoke":
-            result = await self.backend.invoke_ui(window, element)
-        elif tool_id == "ui.set_value":
-            result = await self.backend.set_value_ui(window, element, str(args.get("value") or ""))
-        elif tool_id == "ui.select":
-            result = await self.backend.select_ui(window, element)
-        elif tool_id == "ui.toggle":
-            result = await self.backend.toggle_ui(window, element)
+        resolver = UIElementResolver(self.backend)
+        prior = args.get("_prior_element")
+        if prior is not None:
+            from jarvis_windows_contracts.models import UIElementRef as _UIE
+
+            if isinstance(prior, dict):
+                prior = _UIE.model_validate(prior)
+            resolution = await resolver.revalidate(window, prior)
         else:
-            return _err(WindowsErrorCode.ACTION_NOT_ALLOWED, action_id, tool_id)
-        status = VerificationStatus.VERIFIED if result else VerificationStatus.UNVERIFIED
+            resolution = await resolver.resolve(window, selector)
+
+        if resolution.state.value == "STALE":
+            return _err(WindowsErrorCode.UI_ELEMENT_STALE, action_id, tool_id)
+        if resolution.state.value == "AMBIGUOUS":
+            return {
+                "error_code": WindowsErrorCode.UIA_ELEMENT_AMBIGUOUS.value,
+                "action_id": action_id,
+                "tool_id": tool_id,
+                "state": resolution.state.value,
+                "candidates": [c.model_dump(mode="json") for c in resolution.candidates],
+                "verification": VerificationStatus.FAILED.value,
+            }
+        if resolution.state.value != "RESOLVED" or resolution.element is None:
+            code = WindowsErrorCode.UIA_ELEMENT_NOT_FOUND
+            if resolution.reason_code == WindowsErrorCode.UIA_UNAVAILABLE.value:
+                code = WindowsErrorCode.UIA_UNAVAILABLE
+            elif resolution.reason_code == WindowsErrorCode.UIA_TARGET_CHANGED.value:
+                code = WindowsErrorCode.UIA_TARGET_CHANGED
+            return _err(code, action_id, tool_id)
+
+        element = resolution.element
+        if tool_id == "ui.set_value" and is_sensitive_for_set_value(element):
+            return {
+                "error_code": WindowsErrorCode.SENSITIVE_INPUT_DENIED.value,
+                "action_id": action_id,
+                "tool_id": tool_id,
+                "verification": VerificationStatus.FAILED.value,
+                "action_result": ActionResultSemantics.ACTION_FAILED.value,
+            }
+
+        # Resolve postconditions from manifest if present
+        postconditions: list[str] = []
+        control_id = args.get("control_id")
+        if window.executable_id and hasattr(self.manifests, "get"):
+            man = self.manifests.get(window.executable_id)
+            if man and control_id and control_id in man.controls:
+                act = (man.controls[control_id].actions or {}).get(tool_id.replace("ui.", ""))
+                if act is None:
+                    # map ui.invoke -> invoke
+                    act = (man.controls[control_id].actions or {}).get(tool_id.split(".", 1)[-1])
+                if act is not None:
+                    postconditions = list(act.postconditions or [])
+
+        try:
+            if tool_id == "ui.invoke":
+                result = await self.backend.invoke_ui(window, element)
+                status, semantics = self.verifier.verify_invoke(
+                    executed=bool(result.get("invoked")),
+                    postconditions=postconditions or None,
+                    postcondition_ok=None if postconditions else True,
+                )
+            elif tool_id == "ui.set_value":
+                value = str(args.get("value") or "")
+                result = await self.backend.set_value_ui(window, element, value)
+                actual = None
+                can_read = False
+                if hasattr(self.backend, "get_value_ui"):
+                    try:
+                        read = await self.backend.get_value_ui(window, element)
+                        actual = read.get("value")
+                        can_read = bool(read.get("can_read_back"))
+                    except Exception:
+                        can_read = False
+                status, semantics = self.verifier.verify_set_value(
+                    executed=bool(result.get("set")),
+                    expected=value,
+                    actual=actual,
+                    can_read_back=can_read,
+                )
+                if can_read:
+                    result["read_back"] = actual
+            elif tool_id == "ui.select":
+                result = await self.backend.select_ui(window, element)
+                selected = None
+                if hasattr(self.backend, "is_selected_ui"):
+                    try:
+                        sel = await self.backend.is_selected_ui(window, element)
+                        selected = sel.get("selected")
+                    except Exception:
+                        selected = None
+                status, semantics = self.verifier.verify_select(
+                    executed=bool(result.get("selected")),
+                    selected=selected,
+                )
+            elif tool_id == "ui.toggle":
+                result = await self.backend.toggle_ui(window, element)
+                status, semantics = self.verifier.verify_toggle(
+                    executed=bool(result.get("toggled")),
+                    toggle_state=result.get("toggle_state"),
+                )
+            else:
+                return _err(WindowsErrorCode.ACTION_NOT_ALLOWED, action_id, tool_id)
+        except Exception as exc:  # BackendError codes
+            code = getattr(exc, "code", None)
+            if code == WindowsErrorCode.UIA_PATTERN_UNSUPPORTED:
+                return {
+                    "error_code": WindowsErrorCode.UI_ACTION_UNSUPPORTED.value,
+                    "action_id": action_id,
+                    "tool_id": tool_id,
+                    "verification": VerificationStatus.FAILED.value,
+                    "action_result": ActionResultSemantics.ACTION_FAILED.value,
+                    "message": str(getattr(exc, "message", exc)),
+                }
+            if code == WindowsErrorCode.UIA_SENSITIVE_ELEMENT:
+                return {
+                    "error_code": WindowsErrorCode.SENSITIVE_INPUT_DENIED.value,
+                    "action_id": action_id,
+                    "tool_id": tool_id,
+                    "verification": VerificationStatus.FAILED.value,
+                    "action_result": ActionResultSemantics.ACTION_FAILED.value,
+                }
+            raise
+
+        # Dialog after mutation
+        dialog_after = await DialogGuard.check_window(self.backend, window)
+        if dialog_after is not None:
+            return {
+                **dialog_after,
+                "action_id": action_id,
+                "tool_id": tool_id,
+                "partial_result": result,
+                "verification": VerificationStatus.UNVERIFIED.value,
+                "action_result": ActionResultSemantics.ACTION_EXECUTED_UNVERIFIED.value,
+            }
+
+        result_code = "ok"
+        if semantics == ActionResultSemantics.ACTION_EXECUTED_UNVERIFIED:
+            result_code = WindowsErrorCode.ACTION_EXECUTED_UNVERIFIED.value
+        elif semantics == ActionResultSemantics.ACTION_FAILED:
+            result_code = WindowsErrorCode.ACTION_FAILED.value
+        elif semantics == ActionResultSemantics.ACTION_VERIFIED:
+            result_code = WindowsErrorCode.ACTION_VERIFIED.value
+
         receipt = ActionReceipt(
             action_id=action_id,
             tool_id=tool_id,
@@ -245,12 +401,27 @@ class WindowsControlService:
             authorized_at=requested,
             executed_at=_now(),
             verification_status=status,
+            action_result=semantics,
             duration_ms=int((_now() - requested).total_seconds() * 1000),
-            result_code="ok",
+            result_code=result_code,
             reversible=False,
-            details={"patterns": element.supported_patterns},
+            details={
+                "patterns": element.supported_patterns,
+                "selector": selector.model_dump(mode="json"),
+                "runtime_identity": element.runtime_identity,
+                "postconditions": postconditions,
+            },
         )
-        return {**result, "verification": status.value, "receipt": receipt.model_dump(mode="json")}
+        body = {
+            **result,
+            "verification": status.value,
+            "action_result": semantics.value,
+            "receipt": receipt.model_dump(mode="json"),
+            "element_id": element.element_id,
+        }
+        if semantics != ActionResultSemantics.ACTION_VERIFIED:
+            body["error_code"] = result_code
+        return body
 
     async def volume_get(self) -> dict[str, Any]:
         v = await self.backend.get_volume()

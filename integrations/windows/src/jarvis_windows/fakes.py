@@ -218,6 +218,10 @@ class FakeWindowsAutomationBackend:
         await self.revalidate_window(window)
         if element.sensitive:
             raise BackendError(WindowsErrorCode.UIA_SENSITIVE_ELEMENT, "sensitive")
+        if not hasattr(self, "_values"):
+            self._values = {}
+        key = element.automation_id or element.element_id
+        self._values[key] = value
         return {"set": True, "chars": len(value)}
 
     async def select_ui(self, window: WindowRef, element: UIElementRef) -> dict[str, Any]:
@@ -226,7 +230,20 @@ class FakeWindowsAutomationBackend:
 
     async def toggle_ui(self, window: WindowRef, element: UIElementRef) -> dict[str, Any]:
         await self.revalidate_window(window)
-        return {"toggled": True}
+        return {"toggled": True, "toggle_state": "on"}
+
+    async def get_value_ui(self, window: WindowRef, element: UIElementRef) -> dict[str, Any]:
+        await self.revalidate_window(window)
+        # Fake stores last set values by automation_id
+        key = element.automation_id or element.element_id
+        stored = getattr(self, "_values", {}).get(key)
+        if stored is None:
+            return {"value": "", "can_read_back": True}
+        return {"value": stored, "can_read_back": True}
+
+    async def is_selected_ui(self, window: WindowRef, element: UIElementRef) -> dict[str, Any]:
+        await self.revalidate_window(window)
+        return {"selected": True}
 
     async def get_volume(self) -> VolumeState:
         return deepcopy(self.volume)

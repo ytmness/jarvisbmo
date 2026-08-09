@@ -21,6 +21,23 @@ class VerificationStatus(StrEnum):
     SKIPPED = "skipped"
 
 
+class ActionResultSemantics(StrEnum):
+    """F12 semantic outcomes mapped onto VerificationStatus."""
+
+    ACTION_VERIFIED = "ACTION_VERIFIED"
+    ACTION_EXECUTED_UNVERIFIED = "ACTION_EXECUTED_UNVERIFIED"
+    ACTION_FAILED = "ACTION_FAILED"
+    TARGET_CHANGED = "TARGET_CHANGED"
+
+
+class ElementResolutionState(StrEnum):
+    RESOLVED = "RESOLVED"
+    AMBIGUOUS = "AMBIGUOUS"
+    NOT_FOUND = "NOT_FOUND"
+    STALE = "STALE"
+    UNSUPPORTED = "UNSUPPORTED"
+
+
 class LaunchType(StrEnum):
     PATH = "path"
     APP_URI = "app_uri"
@@ -136,6 +153,7 @@ class ActionReceipt(BaseModel):
     authorized_at: datetime | None = None
     executed_at: datetime | None = None
     verification_status: VerificationStatus = VerificationStatus.UNVERIFIED
+    action_result: ActionResultSemantics | None = None
     duration_ms: int = 0
     policy_decision_id: str | None = None
     confirmation_id: str | None = None
@@ -143,3 +161,57 @@ class ActionReceipt(BaseModel):
     reversible: bool = False
     undo_action_id: str | None = None
     details: dict[str, Any] = Field(default_factory=dict)
+
+
+class ElementResolution(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    state: ElementResolutionState
+    element: UIElementRef | None = None
+    candidates: list[UIElementRef] = Field(default_factory=list)
+    reason_code: str | None = None
+
+
+class DeclarativeUISelector(BaseModel):
+    """Persisted selector for learned skills — never includes window_id/hwnd."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    application_id: str
+    automation_id: str | None = None
+    control_type: str | None = None
+    name: str | None = None
+    control_semantic_id: str | None = None
+    ancestors: list[dict[str, str]] = Field(default_factory=list)
+
+    def to_ui_selector(self) -> UISelector:
+        return UISelector(
+            automation_id=self.automation_id,
+            control_type=self.control_type,
+            name=self.name,
+            ancestors=list(self.ancestors),
+        )
+
+
+class SelectorStabilityScore(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    score: float = Field(ge=0.0, le=1.0)
+    reasons: list[str] = Field(default_factory=list)
+    stable: bool = False
+
+
+class DesktopPlanLimits(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    max_desktop_steps: int = 16
+    max_element_resolutions: int = 32
+    max_action_duration_s: int = 60
+
+
+def map_verification_to_semantics(status: VerificationStatus) -> ActionResultSemantics:
+    if status == VerificationStatus.VERIFIED:
+        return ActionResultSemantics.ACTION_VERIFIED
+    if status == VerificationStatus.UNVERIFIED:
+        return ActionResultSemantics.ACTION_EXECUTED_UNVERIFIED
+    return ActionResultSemantics.ACTION_FAILED

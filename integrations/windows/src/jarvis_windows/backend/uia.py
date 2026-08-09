@@ -68,24 +68,36 @@ class UiaBackend:
                 except Exception:
                     pass
                 patterns = sorted(set(patterns))
-                out.append(
-                    UIElementRef(
-                        window_ref=window.window_id,
+                ref = UIElementRef(
+                    window_ref=window.window_id,
+                    automation_id=automation_id or None,
+                    control_type=str(control_type) if control_type else None,
+                    name=redact_element_name(name, sensitive),
+                    class_name=class_name or None,
+                    framework_id=framework_id or None,
+                    is_enabled=bool(getattr(info, "enabled", True)),
+                    is_offscreen=bool(getattr(info, "visible", True) is False),
+                    supported_patterns=patterns,
+                    selector=UISelector(
                         automation_id=automation_id or None,
                         control_type=str(control_type) if control_type else None,
-                        name=redact_element_name(name, sensitive),
-                        class_name=class_name or None,
-                        framework_id=framework_id or None,
-                        is_enabled=bool(getattr(info, "enabled", True)),
-                        is_offscreen=bool(getattr(info, "visible", True) is False),
-                        supported_patterns=patterns,
-                        selector=UISelector(
-                            automation_id=automation_id or None,
-                            control_type=str(control_type) if control_type else None,
-                        ),
-                        sensitive=sensitive,
-                    )
+                    ),
+                    sensitive=sensitive,
                 )
+                ref = ref.model_copy(
+                    update={
+                        "runtime_identity": "|".join(
+                            [
+                                ref.automation_id or "",
+                                ref.control_type or "",
+                                ref.class_name or "",
+                                ref.name or "",
+                                ref.window_ref or "",
+                            ]
+                        )
+                    }
+                )
+                out.append(ref)
                 if depth < max_depth:
                     for child in ctrl.children():
                         walk(child, depth + 1)
@@ -135,9 +147,46 @@ class UiaBackend:
         ctrl = self._resolve_control(window, element)
         try:
             ctrl.toggle()
+            state = None
+            try:
+                # Prefer TogglePattern state when available
+                get_ts = getattr(ctrl, "get_toggle_state", None)
+                if callable(get_ts):
+                    raw = get_ts()
+                    state = str(raw).lower()
+            except Exception:
+                state = None
         except Exception as exc:
             raise BackendError(WindowsErrorCode.UIA_PATTERN_UNSUPPORTED, str(exc)) from exc
-        return {"toggled": True}
+        return {"toggled": True, "toggle_state": state}
+
+    def get_value(self, window: WindowRef, element: UIElementRef) -> dict[str, Any]:
+        """Read-back via ValuePattern when supported — never keyboard."""
+        ctrl = self._resolve_control(window, element)
+        try:
+            if hasattr(ctrl, "get_value"):
+                val = ctrl.get_value()
+                return {"value": "" if val is None else str(val), "can_read_back": True}
+            # Some wrappers expose .iface_value.CurrentValue
+            iface = getattr(ctrl, "iface_value", None)
+            if iface is not None:
+                val = getattr(iface, "CurrentValue", None)
+                return {"value": "" if val is None else str(val), "can_read_back": True}
+        except Exception as exc:
+            raise BackendError(WindowsErrorCode.UIA_PATTERN_UNSUPPORTED, str(exc)) from exc
+        raise BackendError(WindowsErrorCode.UI_ACTION_UNSUPPORTED, "ValuePattern read-back unavailable")
+
+    def is_selected(self, window: WindowRef, element: UIElementRef) -> dict[str, Any]:
+        ctrl = self._resolve_control(window, element)
+        try:
+            if hasattr(ctrl, "is_selected"):
+                return {"selected": bool(ctrl.is_selected())}
+            iface = getattr(ctrl, "iface_selection_item", None)
+            if iface is not None:
+                return {"selected": bool(getattr(iface, "CurrentIsSelected", False))}
+        except Exception:
+            pass
+        return {"selected": None}
 
     def _resolve_control(self, window: WindowRef, element: UIElementRef) -> Any:
         from pywinauto import Application
