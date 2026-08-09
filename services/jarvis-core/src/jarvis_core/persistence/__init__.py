@@ -794,6 +794,361 @@ class Database:
         )
         self._conn.commit()
 
+    # --- Phase 11 learned skills ---
+
+    def upsert_learned_skill_metadata(
+        self,
+        *,
+        skill_id: str,
+        name: str,
+        version: int,
+        status: str,
+        owner: str,
+        created_via: str | None,
+        created_from: str | None,
+        risk_effective: str | None,
+        file_checksum: str | None,
+        trigger_metadata: list | None,
+        step_metadata: list | None,
+    ) -> None:
+        now = utc_now_iso()
+        self._conn.execute(
+            """
+            INSERT INTO learned_skills(
+              skill_id, name, version, status, owner, created_via, created_from,
+              created_at, updated_at, risk_effective, file_checksum,
+              trigger_metadata_json, step_metadata_json
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(skill_id) DO UPDATE SET
+              name=excluded.name,
+              version=excluded.version,
+              status=excluded.status,
+              owner=excluded.owner,
+              created_via=excluded.created_via,
+              created_from=excluded.created_from,
+              updated_at=excluded.updated_at,
+              risk_effective=excluded.risk_effective,
+              file_checksum=excluded.file_checksum,
+              trigger_metadata_json=excluded.trigger_metadata_json,
+              step_metadata_json=excluded.step_metadata_json
+            """,
+            (
+                skill_id,
+                name,
+                version,
+                status,
+                owner,
+                created_via,
+                created_from,
+                now,
+                now,
+                risk_effective,
+                file_checksum,
+                json.dumps(trigger_metadata or [], ensure_ascii=False),
+                json.dumps(step_metadata or [], ensure_ascii=False),
+            ),
+        )
+        self._conn.commit()
+
+    def mark_learned_skill_deleted(self, skill_id: str) -> None:
+        self._conn.execute(
+            "UPDATE learned_skills SET status = ?, updated_at = ? WHERE skill_id = ?",
+            ("deleted", utc_now_iso(), skill_id),
+        )
+        self._conn.commit()
+
+    def insert_learned_skill_version(
+        self,
+        *,
+        skill_id: str,
+        version: int,
+        status: str,
+        snapshot: dict,
+    ) -> None:
+        self._conn.execute(
+            """
+            INSERT OR REPLACE INTO learned_skill_versions(
+              skill_id, version, status, snapshot_json, created_at
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            (skill_id, version, status, json.dumps(snapshot, ensure_ascii=False), utc_now_iso()),
+        )
+        self._conn.commit()
+
+    def upsert_learned_alias(self, alias: Any) -> None:
+        from jarvis_core.learning.contracts import LearnedAlias
+
+        if not isinstance(alias, LearnedAlias):
+            alias = LearnedAlias.model_validate(alias)
+        self._conn.execute(
+            """
+            INSERT INTO learned_aliases(
+              alias_id, phrase, target_kind, target_value, application_id,
+              confidence, source, enabled, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(alias_id) DO UPDATE SET
+              phrase=excluded.phrase,
+              target_kind=excluded.target_kind,
+              target_value=excluded.target_value,
+              application_id=excluded.application_id,
+              confidence=excluded.confidence,
+              source=excluded.source,
+              enabled=excluded.enabled,
+              updated_at=excluded.updated_at
+            """,
+            (
+                alias.alias_id,
+                alias.phrase,
+                alias.target_kind,
+                alias.target_value,
+                alias.application_id,
+                alias.confidence,
+                alias.source,
+                1 if alias.enabled else 0,
+                alias.created_at.isoformat(),
+                alias.updated_at.isoformat(),
+            ),
+        )
+        self._conn.commit()
+
+    def list_learned_aliases(self) -> list[Any]:
+        from jarvis_core.learning.contracts import LearnedAlias
+
+        rows = self._conn.execute("SELECT * FROM learned_aliases WHERE enabled = 1").fetchall()
+        out: list[LearnedAlias] = []
+        for row in rows:
+            out.append(
+                LearnedAlias(
+                    alias_id=row["alias_id"],
+                    phrase=row["phrase"],
+                    target_kind=row["target_kind"],
+                    target_value=row["target_value"],
+                    application_id=row["application_id"],
+                    confidence=row["confidence"],
+                    source=row["source"] or "user_explicit",
+                    enabled=bool(row["enabled"]),
+                )
+            )
+        return out
+
+    def delete_learned_alias(self, alias_id: str) -> None:
+        self._conn.execute("DELETE FROM learned_aliases WHERE alias_id = ?", (alias_id,))
+        self._conn.commit()
+
+    def upsert_vocabulary_correction(self, correction: Any) -> None:
+        from jarvis_core.learning.contracts import VocabularyCorrection
+
+        if not isinstance(correction, VocabularyCorrection):
+            correction = VocabularyCorrection.model_validate(correction)
+        self._conn.execute(
+            """
+            INSERT INTO vocabulary_corrections(
+              correction_id, recognized, canonical, applied_count, enabled, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(correction_id) DO UPDATE SET
+              recognized=excluded.recognized,
+              canonical=excluded.canonical,
+              applied_count=excluded.applied_count,
+              enabled=excluded.enabled,
+              updated_at=excluded.updated_at
+            """,
+            (
+                correction.correction_id,
+                correction.recognized,
+                correction.canonical,
+                correction.applied_count,
+                1 if correction.enabled else 0,
+                correction.created_at.isoformat(),
+                correction.updated_at.isoformat(),
+            ),
+        )
+        self._conn.commit()
+
+    def list_vocabulary_corrections(self) -> list[Any]:
+        from jarvis_core.learning.contracts import VocabularyCorrection
+
+        rows = self._conn.execute("SELECT * FROM vocabulary_corrections WHERE enabled = 1").fetchall()
+        return [
+            VocabularyCorrection(
+                correction_id=row["correction_id"],
+                recognized=row["recognized"],
+                canonical=row["canonical"],
+                applied_count=row["applied_count"],
+                enabled=bool(row["enabled"]),
+            )
+            for row in rows
+        ]
+
+    def insert_skill_execution_receipt(self, receipt: Any) -> None:
+        from jarvis_core.learning.contracts import SkillExecutionReceipt
+
+        if not isinstance(receipt, SkillExecutionReceipt):
+            receipt = SkillExecutionReceipt.model_validate(receipt)
+        self._conn.execute(
+            """
+            INSERT INTO skill_execution_receipts(
+              receipt_id, skill_id, version, session_id, steps_requested, steps_completed,
+              steps_failed, policy_decisions_json, confirmations_json, duration_ms, result, occurred_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                receipt.receipt_id,
+                receipt.skill_id,
+                receipt.version,
+                receipt.session_id,
+                receipt.steps_requested,
+                receipt.steps_completed,
+                receipt.steps_failed,
+                json.dumps(receipt.policy_decisions, ensure_ascii=False),
+                json.dumps(receipt.confirmations, ensure_ascii=False),
+                receipt.duration_ms,
+                receipt.result,
+                receipt.occurred_at.isoformat(),
+            ),
+        )
+        self._conn.commit()
+
+    def increment_skill_counters(self, skill_id: str, *, success: int = 0, failure: int = 0) -> None:
+        self._conn.execute(
+            """
+            UPDATE learned_skills
+            SET success_count = success_count + ?,
+                failure_count = failure_count + ?,
+                last_used_at = ?,
+                updated_at = ?
+            WHERE skill_id = ?
+            """,
+            (success, failure, utc_now_iso(), utc_now_iso(), skill_id),
+        )
+        self._conn.commit()
+
+    def upsert_application_enrollment(self, enrollment: dict[str, Any]) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO application_enrollments(
+              executable_id, display_name, launch_type, launch_target, publisher,
+              source, confidence, file_checksum, confirmed_at, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(executable_id) DO UPDATE SET
+              display_name=excluded.display_name,
+              launch_type=excluded.launch_type,
+              launch_target=excluded.launch_target,
+              publisher=excluded.publisher,
+              source=excluded.source,
+              confidence=excluded.confidence,
+              file_checksum=excluded.file_checksum,
+              confirmed_at=excluded.confirmed_at
+            """,
+            (
+                enrollment["executable_id"],
+                enrollment["display_name"],
+                enrollment["launch_type"],
+                enrollment["launch_target"],
+                enrollment.get("publisher"),
+                enrollment.get("source"),
+                enrollment.get("confidence"),
+                enrollment.get("file_checksum"),
+                enrollment.get("confirmed_at") or utc_now_iso(),
+                enrollment.get("created_at") or utc_now_iso(),
+            ),
+        )
+        self._conn.commit()
+
+    def insert_behavior_correction_proposal(self, proposal: dict[str, Any]) -> None:
+        self._conn.execute(
+            """
+            INSERT INTO behavior_correction_proposals(
+              proposal_id, trigger_phrase, old_interpretation_json,
+              proposed_interpretation_json, status, confirmed, created_at, resolved_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                proposal["proposal_id"],
+                proposal["trigger_phrase"],
+                json.dumps(proposal.get("old_interpretation") or {}, ensure_ascii=False),
+                json.dumps(proposal.get("proposed_interpretation") or {}, ensure_ascii=False),
+                proposal.get("status") or "pending",
+                1 if proposal.get("confirmed") else 0,
+                proposal.get("created_at") or utc_now_iso(),
+                proposal.get("resolved_at"),
+            ),
+        )
+        self._conn.commit()
+
+    def resolve_behavior_correction(self, proposal_id: str, *, confirmed: bool) -> None:
+        self._conn.execute(
+            """
+            UPDATE behavior_correction_proposals
+            SET status = ?, confirmed = ?, resolved_at = ?
+            WHERE proposal_id = ?
+            """,
+            ("confirmed" if confirmed else "rejected", 1 if confirmed else 0, utc_now_iso(), proposal_id),
+        )
+        self._conn.commit()
+
+    def upsert_persona_override(self, key: str, value: Any, confirmation_id: str | None = None) -> None:
+        now = utc_now_iso()
+        self._conn.execute(
+            """
+            INSERT INTO persona_preference_overrides(key, value_json, confirmation_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(key) DO UPDATE SET
+              value_json=excluded.value_json,
+              confirmation_id=excluded.confirmation_id,
+              updated_at=excluded.updated_at
+            """,
+            (key, json.dumps(value, ensure_ascii=False), confirmation_id, now, now),
+        )
+        self._conn.commit()
+
+    def list_persona_overrides(self) -> dict[str, Any]:
+        rows = self._conn.execute("SELECT key, value_json FROM persona_preference_overrides").fetchall()
+        return {row["key"]: json.loads(row["value_json"]) for row in rows}
+
+    def bump_adaptation_stat(self, field: str, absolute: int | None = None, delta: int = 0) -> None:
+        allowed = {
+            "learned_aliases",
+            "learned_skills",
+            "user_corrections",
+            "skill_executions",
+            "success_count",
+            "failure_count",
+            "ambiguous_matches",
+            "suggestions_accepted",
+            "suggestions_rejected",
+        }
+        if field not in allowed:
+            raise ValueError(f"unknown adaptation stat: {field}")
+        if absolute is not None:
+            self._conn.execute(
+                f"UPDATE learning_adaptation_stats SET {field} = ?, updated_at = ? WHERE id = 1",
+                (int(absolute), utc_now_iso()),
+            )
+        else:
+            self._conn.execute(
+                f"UPDATE learning_adaptation_stats SET {field} = {field} + ?, updated_at = ? WHERE id = 1",
+                (int(delta), utc_now_iso()),
+            )
+        self._conn.commit()
+
+    def get_adaptation_stats(self) -> Any:
+        from jarvis_core.learning.contracts import AssistantAdaptationStats
+
+        row = self._conn.execute("SELECT * FROM learning_adaptation_stats WHERE id = 1").fetchone()
+        if not row:
+            return AssistantAdaptationStats()
+        return AssistantAdaptationStats(
+            learned_aliases=row["learned_aliases"],
+            learned_skills=row["learned_skills"],
+            user_corrections=row["user_corrections"],
+            skill_executions=row["skill_executions"],
+            success_count=row["success_count"],
+            failure_count=row["failure_count"],
+            ambiguous_matches=row["ambiguous_matches"],
+            suggestions_accepted=row["suggestions_accepted"],
+            suggestions_rejected=row["suggestions_rejected"],
+        )
+
 
 class AuditSink:
     def __init__(self, db: Database, redact) -> None:

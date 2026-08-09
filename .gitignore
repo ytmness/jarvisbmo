@@ -21,6 +21,15 @@ data/runtime/**
 !data/runtime/workspaces/
 data/runtime/workspaces/**
 !data/runtime/workspaces/.gitkeep
+!data/skills/
+data/skills/**
+!data/skills/.gitkeep
+!data/windows/
+data/windows/**
+!data/windows/.gitkeep
+!data/windows/apps/
+data/windows/apps/**
+!data/windows/apps/.gitkeep
 
 # Secrets and credentials
 .env
