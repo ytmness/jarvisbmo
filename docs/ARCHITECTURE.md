@@ -465,6 +465,16 @@ Modo: SQLite + WAL. Una escritura dominante (core). Sin servidor externo en Fase
 - Persistencia: `0012_desktop_actions.sql`; API `/v1/windows/actions/*`, `/v1/windows/ground`; CLI `ui-resolve|ui-ground|desktop-plan|desktop-capabilities`.
 - Docs: `PHASE_12_IMPLEMENTATION.md`, ADR-0124+.
 
+### 15.11 Multi-model conversation (Stage 1)
+
+- `ModelRouter.route_task` → `TaskRoute` (DETERMINISTIC / REALTIME_CONVERSATION / DEEP_REASONING).
+- `MultiModelDispatcher` + `ConversationSession.run_text_turn`; PTT existente intacto.
+- Backends: `CurrentTextSpeechBackend` (default), `FakeRealtimeConversationBackend`, `FakeDeepReasoningBackend`.
+- `ToolIntentProposal` → Core `submit_tool` → Policy/Broker; backends sin broker/Windows/Browser.
+- `PersonaProfile` + `ConversationContextBuilder` (proyecciones acotadas); episodic in-memory + consolidator proposals-only.
+- Config: `JARVIS_CONVERSATION_BACKEND` (`current` | `fake_realtime`; `gemini_live` diferido).
+- Docs: `MULTI_MODEL_CONVERSATION_ARCHITECTURE.md`, `STAGE_1_MULTI_MODEL_CLOSE_REPORT.md`, ADR-0148–0151.
+
 ---
 
 ## 16. Layout del monorepo (objetivo)

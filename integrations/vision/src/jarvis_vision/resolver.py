@@ -4,14 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import os
-from typing import Literal
+from typing import Any, Literal
 
 from jarvis_vision_contracts.errors import VisionError, VisionErrorCode
 from jarvis_vision_contracts.models import BackendAvailability, ScreenCaptureBackend
 
 from jarvis_vision.fakes import FakeScreenCaptureBackend
-from jarvis_vision.printwindow_backend import Win32PrintWindowCaptureBackend
-from jarvis_vision.wgc_backend import WindowsGraphicsCaptureBackend
 
 CaptureMode = Literal["wgc", "printwindow", "fake", "auto"]
 
@@ -113,8 +111,10 @@ class ScreenCaptureBackendResolver:
             f"unknown capture mode: {mode}",
         )
 
-    def _try_wgc(self) -> WindowsGraphicsCaptureBackend | None:
+    def _try_wgc(self) -> Any:
         try:
+            from jarvis_vision.wgc_backend import WindowsGraphicsCaptureBackend
+
             backend = WindowsGraphicsCaptureBackend()
             status = _run_probe(backend.status())
             if status.get("available"):
@@ -123,8 +123,10 @@ class ScreenCaptureBackendResolver:
             return None
         return None
 
-    def _try_printwindow(self) -> Win32PrintWindowCaptureBackend | None:
+    def _try_printwindow(self) -> Any:
         try:
+            from jarvis_vision.printwindow_backend import Win32PrintWindowCaptureBackend
+
             backend = Win32PrintWindowCaptureBackend()
             status = _run_probe(backend.status())
             if status.get("available"):

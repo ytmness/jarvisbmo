@@ -727,3 +727,32 @@
 ## ADR-0134 — Browser and Developer planes remain separate
 
 **Decisión:** F12 no añade mutación Chromium vía Windows Plane ni automatización UIA de Cursor.
+
+## ADR-0148 — Tres cerebros de conversación (Deterministic / Realtime / Deep)
+
+**Contexto:** Un solo path Cursor para todo el diálogo añade latencia y mezcla autoridad.
+
+**Decisión:** Enrutar por `TaskRoute` a DETERMINISTIC (local), REALTIME_CONVERSATION (backend de voz/texto corto) o DEEP_REASONING (`DelegatedTask`). Core conserva Policy/Broker.
+
+**Consecuencias:** Contratos en `jarvis-ai-contracts`; Stage 1 usa fakes + `CurrentTextSpeechBackend`.
+
+## ADR-0149 — ToolIntentProposal es provider-neutral
+
+**Decisión:** Backends realtime/deep proponen `ToolIntentProposal`; solo Core → PolicyEngine → ToolBroker ejecuta. Distinto de `ToolProposal` Cursor.
+
+## ADR-0150 — PersonaProfile proyectado; backends no poseen identidad
+
+**Decisión:** SOUL/IDENTITY/USER/RESPONSE_STYLE viven en Core (`PersonaProfile`). Los backends reciben bloques acotados. Episodic journal es volátil; consolidator solo emite proposals.
+
+## ADR-0151 — Stage 1 multi-model: interfaces + fakes, sin Gemini
+
+**Contexto:** Habilitar el cableado multi-modelo sin introducir `google-genai` ni mic obligatorio.
+
+**Decisión:**
+- Default `ConversationBackendKind.CURRENT`
+- Tests con `FAKE_REALTIME` + `FakeDeepReasoningBackend`
+- `ConversationSession.run_text_turn` + `MultiModelDispatcher` en el runtime único
+- `JARVIS_CONVERSATION_BACKEND=gemini_live` cae a `current` hasta Stage 2
+- Vision package: imports WinRT/ctypes lazy para hosts no-Windows en modo fake
+
+**Estado:** Aceptado 2026-08-11. Ver `MULTI_MODEL_CONVERSATION_ARCHITECTURE.md` y `STAGE_1_MULTI_MODEL_CLOSE_REPORT.md`.

@@ -1,4 +1,4 @@
-"""Simple intent/task-based model routing over ModelCatalog."""
+"""Simple intent/task-based model routing over ModelCatalog + TaskRoute."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import os
 from typing import Any
 
 from jarvis_ai_contracts.models import ModelSelection, ModelSelectionMode, OptimizeFor
+from jarvis_ai_contracts.task_routing import TaskComplexity, TaskRoute, TaskRouteKind
 from jarvis_core.ai.intent_router import IntentCategory, IntentDecision
 from jarvis_core.ai.profiles import get_profile
 
@@ -21,9 +22,13 @@ _ENV_KEYS = {
     "web-researcher": "JARVIS_WEB_MODEL",
 }
 
+_DETERMINISTIC_ROUTES = frozenset(
+    {"fast_path", "sleep", "stop", "learned_skill", "desktop_plan"}
+)
+
 
 class ModelRouter:
-    """Clear rules — not a ML router."""
+    """Clear rules — not a ML router. Emits TaskRoute then optional Cursor profile."""
 
     def __init__(self, catalog: Any, *, vision_verified: bool = False) -> None:
         self.catalog = catalog
@@ -58,6 +63,165 @@ class ModelRouter:
             IntentCategory.UNKNOWN: "conversation-fast",
         }
         return mapping.get(decision.intent, "conversation-fast")
+
+    def route_task(
+        self,
+        decision: IntentDecision | None,
+        *,
+        referent_snapshot: dict[str, Any] | None = None,
+        active_tasks: list[Any] | None = None,
+        conversation_state: str | None = None,
+    ) -> TaskRoute:
+        """Map IntentDecision (+ optional ActiveReferent) to vendor-neutral TaskRoute."""
+        _ = conversation_state  # reserved for follow-up-aware routing
+        snap = referent_snapshot or {}
+        active_plane = None
+        if isinstance(snap.get("top"), dict):
+            active_plane = snap["top"].get("plane") or snap["top"].get("plane_affinity")
+        active_plane = active_plane or snap.get("active_plane") or snap.get("plane")
+
+        if decision is None:
+            return TaskRoute(
+                route_kind=TaskRouteKind.REALTIME_CONVERSATION,
+                complexity=TaskComplexity.FAST,
+                reason="no_decision",
+                required_context=["identity", "soul", "response_style", "recent_turns"],
+                active_plane=str(active_plane) if active_plane else None,
+                profile_hint="conversation-fast",
+            )
+
+        # Active referent continuity: desktop deixis stays deterministic.
+        diag = getattr(decision, "referent_diagnostics", None) or {}
+        if not isinstance(diag, dict):
+            diag = {}
+        reason_code = decision.reason_code or ""
+        if (
+            reason_code in {"active_referent_continuity", "pronoun_grounded", "AMBIGUOUS_ACTIVE_REFERENT"}
+            and decision.route in _DETERMINISTIC_ROUTES
+        ):
+            return TaskRoute(
+                route_kind=TaskRouteKind.DETERMINISTIC,
+                complexity=TaskComplexity.LOCAL,
+                reason=reason_code,
+                required_context=["referent"],
+                active_plane=str(
+                    diag.get("plane_selected") or active_plane or "DESKTOP"
+                ),
+                profile_hint=None,
+            )
+
+        if decision.route in _DETERMINISTIC_ROUTES or decision.intent in {
+            IntentCategory.SLEEP,
+            IntentCategory.INTERRUPT,
+            IntentCategory.LEARNED,
+            IntentCategory.DESKTOP_PLAN,
+        }:
+            # SYSTEM status / greetings may be fast_path without tools.
+            return TaskRoute(
+                route_kind=TaskRouteKind.DETERMINISTIC,
+                complexity=TaskComplexity.LOCAL,
+                reason=reason_code or decision.route,
+                required_context=["referent"] if diag else [],
+                active_plane=str(diag.get("plane_selected") or active_plane)
+                if (diag or active_plane)
+                else None,
+                profile_hint=None,
+            )
+
+        if decision.intent == IntentCategory.LOCAL_CONTROL and not decision.needs_ai:
+            return TaskRoute(
+                route_kind=TaskRouteKind.DETERMINISTIC,
+                complexity=TaskComplexity.LOCAL,
+                reason=reason_code or "local_control",
+                required_context=[],
+                active_plane=str(active_plane) if active_plane else None,
+            )
+
+        if decision.intent == IntentCategory.DEVELOPER or decision.style_class == "developer":
+            return TaskRoute(
+                route_kind=TaskRouteKind.DEEP_REASONING,
+                complexity=TaskComplexity.DEEP,
+                reason=reason_code or "developer",
+                required_context=["identity_min", "task", "graph", "capabilities"],
+                active_plane=str(diag.get("plane_selected") or active_plane or "DEVELOPER"),
+                profile_hint="developer-assistant",
+            )
+
+        if decision.reason_code in {"complex_reasoning", "multi_step"} and decision.style_class in {
+            "research",
+            "developer",
+        }:
+            return TaskRoute(
+                route_kind=TaskRouteKind.DEEP_REASONING,
+                complexity=TaskComplexity.DEEP,
+                reason=reason_code,
+                required_context=["identity_min", "task", "capabilities"],
+                active_plane=str(active_plane) if active_plane else None,
+                profile_hint="complex-reasoning",
+            )
+
+        if decision.intent in {IntentCategory.WEB, IntentCategory.MEMORY, IntentCategory.VISION} and (
+            decision.needs_ai or decision.route == "cursor"
+        ):
+            req = ["identity_min", "task", "capabilities"]
+            if decision.intent == IntentCategory.WEB:
+                req.append("web")
+            if decision.intent == IntentCategory.MEMORY:
+                req.append("memory")
+            if decision.intent == IntentCategory.VISION:
+                req.append("visual")
+            return TaskRoute(
+                route_kind=TaskRouteKind.DEEP_REASONING,
+                complexity=TaskComplexity.NORMAL,
+                reason=reason_code or decision.intent.value,
+                required_context=req,
+                active_plane=str(diag.get("plane_selected") or active_plane)
+                if (diag or active_plane)
+                else None,
+                profile_hint=self.profile_for(decision),
+            )
+
+        # Conversational / greetings / ambiguous small-talk → realtime layer.
+        if decision.intent == IntentCategory.CONVERSATION or (
+            decision.needs_ai and decision.route == "cursor" and decision.style_class == "conversation"
+        ):
+            return TaskRoute(
+                route_kind=TaskRouteKind.REALTIME_CONVERSATION,
+                complexity=TaskComplexity.FAST,
+                reason=reason_code or "conversation",
+                required_context=[
+                    "identity",
+                    "soul",
+                    "user",
+                    "response_style",
+                    "recent_turns",
+                    "referent",
+                    "capabilities_small",
+                ],
+                active_plane=str(active_plane) if active_plane else None,
+                profile_hint="conversation-fast",
+            )
+
+        # Fallback: treat AI needs as realtime conversational unless developer signals.
+        if decision.needs_ai or decision.route == "cursor":
+            running = [t for t in (active_tasks or []) if getattr(t, "status", None) == "RUNNING"]
+            _ = running
+            return TaskRoute(
+                route_kind=TaskRouteKind.REALTIME_CONVERSATION,
+                complexity=TaskComplexity.FAST,
+                reason=reason_code or "ai_fallback",
+                required_context=["identity", "soul", "response_style", "recent_turns", "capabilities_small"],
+                active_plane=str(active_plane) if active_plane else None,
+                profile_hint=self.profile_for(decision),
+            )
+
+        return TaskRoute(
+            route_kind=TaskRouteKind.DETERMINISTIC,
+            complexity=TaskComplexity.LOCAL,
+            reason=reason_code or "default_local",
+            required_context=[],
+            active_plane=str(active_plane) if active_plane else None,
+        )
 
     def resolve(
         self,

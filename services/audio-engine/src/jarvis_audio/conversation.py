@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import os
 import time
+from collections.abc import Awaitable
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
@@ -14,11 +15,16 @@ from jarvis_contracts.ids import new_id
 from jarvis_state.conversation import ConversationState, ConversationStateMachine
 
 ConversationStateHook = Callable[[ConversationState, str], None]
+MultiModelTextHandler = Callable[[str], Awaitable[dict[str, Any]]]
 
 
 @dataclass
 class ConversationSession:
-    """Keeps WAITING_FOLLOWUP without repeating activation each turn."""
+    """Keeps WAITING_FOLLOWUP without repeating activation each turn.
+
+    Stage 1 multi-model: holds DelegatedTask bookkeeping + optional text dispatcher
+    (wired by jarvis-core). No broker/Windows handles here — jarvis-audio stays thin.
+    """
 
     session_id: str
     state_machine: Any  # global AssistantState machine (tools)
@@ -34,6 +40,13 @@ class ConversationSession:
     last_routing: dict[str, Any] | None = None
     last_context: dict[str, Any] | None = None
     db: Any | None = None
+    # Multi-model session state (duck-typed DelegatedTask / DeepTaskResult).
+    active_tasks: dict[str, Any] = field(default_factory=dict)
+    recent_turns: list[tuple[str, str]] = field(default_factory=list)
+    last_deep_result: Any | None = None
+    last_referent: dict[str, Any] | None = None
+    multi_model_handler: MultiModelTextHandler | None = None
+    max_recent_turns: int = 16
     _running: bool = False
     _state_history: list[str] = field(default_factory=list)
 
@@ -66,6 +79,128 @@ class ConversationSession:
 
     def followup_expired(self) -> bool:
         return (time.monotonic() - self.last_activity_monotonic) >= float(self.followup_timeout_seconds)
+
+    def register_task(self, task: Any) -> None:
+        task_id = getattr(task, "task_id", None)
+        if not task_id:
+            return
+        self.active_tasks[str(task_id)] = task
+
+    def complete_task(self, task_id: str, result: Any) -> None:
+        task = self.active_tasks.get(task_id)
+        status = getattr(result, "status", None)
+        if task is not None and hasattr(task, "touch"):
+            try:
+                task.touch(status=status)
+            except Exception:
+                if status is not None:
+                    try:
+                        task.status = status
+                    except Exception:
+                        pass
+            summary = getattr(result, "speak_text", None) or getattr(result, "response_text", None) or ""
+            try:
+                task.result_summary = str(summary)[:200]
+            except Exception:
+                pass
+        self.last_deep_result = result
+
+    async def cancel_active_deep_tasks(self) -> list[str]:
+        cancelled: list[str] = []
+        for tid, task in list(self.active_tasks.items()):
+            status = getattr(task, "status", None)
+            status_val = getattr(status, "value", status)
+            if status_val != "RUNNING":
+                continue
+            if hasattr(task, "touch"):
+                try:
+                    # Prefer enum on task if present.
+                    from enum import Enum
+
+                    st = getattr(type(status), "CANCELLED", None) if status is not None else None
+                    if isinstance(status, Enum) and hasattr(type(status), "CANCELLED"):
+                        task.touch(status=type(status).CANCELLED)
+                    elif st is not None:
+                        task.touch(status=st)
+                    else:
+                        task.status = "CANCELLED"
+                except Exception:
+                    try:
+                        task.status = "CANCELLED"
+                    except Exception:
+                        pass
+            else:
+                try:
+                    task.status = "CANCELLED"
+                except Exception:
+                    pass
+            cancelled.append(tid)
+        return cancelled
+
+    def remember_turn(self, role: str, text: str) -> None:
+        cleaned = " ".join((text or "").split()).strip()
+        if not cleaned:
+            return
+        self.recent_turns.append((role, cleaned))
+        if len(self.recent_turns) > self.max_recent_turns:
+            self.recent_turns = self.recent_turns[-self.max_recent_turns :]
+
+    def referent_snapshot(self) -> dict[str, Any]:
+        return dict(self.last_referent or {})
+
+    def snapshot_session_context(self) -> dict[str, Any]:
+        running = []
+        for tid, task in self.active_tasks.items():
+            status = getattr(task, "status", None)
+            if getattr(status, "value", status) == "RUNNING":
+                running.append(tid)
+        return {
+            "session_id": self.session_id,
+            "activity": self.activity,
+            "recent_turns": list(self.recent_turns),
+            "active_task_ids": running,
+            "last_referent": dict(self.last_referent or {}),
+            "last_deep_result_status": getattr(
+                getattr(self.last_deep_result, "status", None),
+                "value",
+                getattr(self.last_deep_result, "status", None),
+            ),
+        }
+
+    async def run_text_turn(self, text: str) -> dict[str, Any]:
+        """Text entry for Stage 1 multi-model dispatcher (no mic required)."""
+        cleaned = " ".join((text or "").split()).strip()
+        self.touch()
+        turn_id = new_id("trn")
+        if self.multi_model_handler is not None:
+            result = await self.multi_model_handler(cleaned)
+        else:
+            handler = getattr(self.audio, "intent_handler", None) if self.audio is not None else None
+            if handler is None:
+                return {
+                    "status": "no_handler",
+                    "speak_text": "No hay handler de texto.",
+                    "turn_id": turn_id,
+                    "activity": self.activity,
+                }
+            handled = await handler(cleaned)
+            result = dict(handled or {"status": "unhandled", "speak_text": "No entendí."})
+        if not isinstance(result, dict):
+            result = {"status": "error", "speak_text": "Error interno.", "raw": result}
+        out = {**result, "turn_id": turn_id, "activity": self.activity}
+        # Mirror routing onto session for persistence / diagnostics.
+        routing = dict(self.last_routing or {})
+        for key in ("route", "intent", "tool_id", "reason_code", "task_route", "profile_id"):
+            if key in out and out[key] is not None:
+                routing[key] = out[key]
+        tr = out.get("task_route")
+        if isinstance(tr, dict):
+            routing["task_route_kind"] = tr.get("route_kind")
+            routing["task_complexity"] = tr.get("complexity")
+        self.last_routing = routing
+        self._persist_turn(out, turn_id=turn_id)
+        self.touch()
+        return out
 
     def _mirror(self, target: ConversationState, *, reason: str) -> None:
         sm = self.conversation_sm

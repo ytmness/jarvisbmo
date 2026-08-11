@@ -118,7 +118,10 @@ _VISION_PIXEL_RE = re.compile(
     r")\b"
 )
 _DEV_RE = re.compile(
-    r"\b(?:c[oó]mo\s+se\s+conecta|arquitectura|graphify|refactor|implementa|patch|worktree)\b",
+    r"\b(?:"
+    r"c[oó]mo\s+se\s+conecta|arquitectura|graphify|refactor|implementa|patch|worktree|"
+    r"race(?:\s+condition)?|condici[oó]n\s+de\s+carrera|browserservice|concurren\w*"
+    r")\b",
     re.I,
 )
 _STOP_RE = re.compile(

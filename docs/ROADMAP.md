@@ -366,6 +366,29 @@ Criterios §8i (`F12-01`…) en [ACCEPTANCE_CRITERIA.md](ACCEPTANCE_CRITERIA.md)
 
 ---
 
+## 8e. Stage 1 — Multi-model conversation interfaces
+
+**Estado:** **Implemented** — 2026-08-11  
+**Orden:** paralelo / post F12; **antes** de Gemini Live (Stage 2).
+
+### Objetivo
+
+Contratos y wiring Deterministic / Realtime / Deep con fakes offline, sin Gemini ni API keys, sin romper PTT Phase 10.
+
+### Entregables
+
+| Entregable | Doc |
+|---|---|
+| Arquitectura | [MULTI_MODEL_CONVERSATION_ARCHITECTURE.md](MULTI_MODEL_CONVERSATION_ARCHITECTURE.md) |
+| Cierre Stage 1 | [STAGE_1_MULTI_MODEL_CLOSE_REPORT.md](STAGE_1_MULTI_MODEL_CLOSE_REPORT.md) |
+| ADRs | ADR-0148–0151 en [DECISIONS.md](DECISIONS.md) |
+
+### Condición de salida
+
+Tests `tests/unit/test_multi_model_stage1.py` verdes; default `CURRENT`; backends sin broker; Graphify sin path Realtime→Windows.
+
+---
+
 ## 9. Dependencias cruzadas
 
 ```mermaid
@@ -435,4 +458,5 @@ Ninguna fase posterior puede contradecir SECURITY_MODEL sin actualización expl�
 | 2026-08-08 | §8b Fase 10 Integration / Conversational UX (Etapas A/B/C) |
 | 2026-08-08 | §8c Fase 11 Teach Mode / Learned Skills |
 | 2026-08-08 | §8d Fase 12 Safe Desktop Actions & Visual Grounding |
+| 2026-08-11 | §8e Stage 1 multi-model interfaces + fakes (sin Gemini) |
 | 2026-08-06 | Creación inicial Fase 0 |

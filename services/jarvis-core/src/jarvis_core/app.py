@@ -1525,6 +1525,73 @@ class AppContext:
         conversation.last_routing = last_routing
         conversation.last_context = last_context
 
+        # Stage 1 multi-model: wire dispatcher onto ConversationSession (text path).
+        # Default CURRENT preserves existing PTT/intent_handler behavior; run_text_turn
+        # uses MultiModelDispatcher. Backends never receive broker/windows/browser.
+        try:
+            from jarvis_ai_contracts.persona_profile import PersonaProfile
+            from jarvis_contracts.config import ConversationBackendKind
+            from jarvis_core.ai.conversation_context_builder import ConversationContextBuilder
+            from jarvis_core.ai.deep import build_deep_backend
+            from jarvis_core.ai.multi_model import MultiModelDispatcher
+            from jarvis_core.ai.realtime import build_realtime_backend
+            from jarvis_core.memory.episodic import InMemoryEpisodicJournal
+
+            backend_kind = getattr(
+                self.config, "conversation_backend", ConversationBackendKind.CURRENT
+            )
+            persona_profile = PersonaProfile.from_persona(self.persona)
+            mm_model_router = model_router
+            if mm_model_router is None:
+                catalog = getattr(self.ai, "catalog", None) if self.ai is not None else None
+                mm_model_router = ModelRouter(catalog)
+
+            def _capability_small() -> str:
+                try:
+                    return (_capability_text(profile_id="conversation-fast") or "")[:800]
+                except Exception:
+                    return ""
+
+            mm_context = ConversationContextBuilder(
+                capability_text_fn=_capability_text,
+                capability_small_fn=_capability_small,
+                ai_request_builder=context_builder,
+            )
+            realtime_backend = build_realtime_backend(
+                backend_kind,
+                ai_ask=getattr(audio, "ai_ask", None),
+            )
+            # Stage 1: deep DelegatedTask path is always Fake (no Cursor network required).
+            deep_backend = build_deep_backend(fake=True, orchestrator=None)
+
+            async def _submit_for_mm(sid: str, **kwargs: Any) -> Any:
+                return await self.submit_tool(sid, **kwargs)
+
+            dispatcher = MultiModelDispatcher(
+                intent_router=router,
+                model_router=mm_model_router,
+                context_builder=mm_context,
+                persona_profile=persona_profile,
+                realtime_backend=realtime_backend,
+                deep_backend=deep_backend,
+                submit_tool=_submit_for_mm,
+                intent_handler=_intent_handler,
+                session=conversation,
+            )
+            conversation.multi_model_handler = dispatcher.handle_text_turn
+            conversation.episodic_journal = InMemoryEpisodicJournal()  # type: ignore[attr-defined]
+            # Stash for diagnostics / tests (not a second runtime).
+            conversation._multi_model = {  # type: ignore[attr-defined]
+                "dispatcher": dispatcher,
+                "backend_kind": getattr(backend_kind, "value", str(backend_kind)),
+                "persona_profile": persona_profile,
+                "realtime_backend": realtime_backend,
+                "deep_backend": deep_backend,
+            }
+        except Exception:
+            # Never break session creation if multi-model wiring fails.
+            conversation.multi_model_handler = None
+
         self.db.create_session(session_id, hash_token(token), state=AssistantState.IDLE.value)
         runtime = SessionRuntime(
             session_id=session_id,
