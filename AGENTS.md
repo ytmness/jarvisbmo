@@ -50,3 +50,25 @@ En Fase 0 no hay código de aplicación: no es necesario indexar todavía.
 ## Idioma
 
 Responder al usuario en español salvo que pida otro idioma. Código, identificadores de herramientas y esquemas JSON permanecen en inglés (`snake_case` / `camelCase` según el contrato documentado).
+
+## Cursor Cloud specific instructions
+
+Jarvis es un producto orientado a **Windows 11**, pero la VM del cloud agent es **Linux**. El núcleo Python y el `cursor-adapter` (TypeScript) sí corren en Linux en modos `fake`/`simulated`; los planos Windows/vision reales no.
+
+**Toolchain (ya provisto por el update script):** `uv` (en `~/.local/bin`), Node 22, Python 3.12.13 en `.venv`. Los `scripts/*.ps1` son solo Windows; en Linux usa los equivalentes de abajo.
+
+**Dependencias Python (gotcha):** varios paquetes son solo-Windows y NO tienen wheels de Linux (`pywin32`, `winrt-*`). Por eso el update script hace `uv sync ... --no-install-package` de esos paquetes. Un `uv sync --all-packages` "pelado" en Linux **falla** (build de `winrt-runtime` / sin wheel de `pywin32`). Los imports de esos módulos en el código son perezosos (dentro de funciones), así que los modos fake/simulated funcionan sin ellos.
+
+**Correr la app (dev):**
+- Core API (loopback obligatorio): `.venv/bin/jarvis-core --host 127.0.0.1 --port 8741`. Migra SQLite automáticamente al arrancar (`AppContext.create`); `data/database/` y `data/logs/` existen vía `.gitkeep`.
+- Config por defecto en `.env` (`JARVIS_CURSOR_MODE=simulated`). Verifica con `GET /v1/health`.
+- Flujo end-to-end: `POST /v1/sessions` → usar headers `X-Jarvis-Session`/`X-Jarvis-Token` → `POST /v1/requests` con `{"tool_id":"system.get_status","expected_risk":"L0","arguments":{}}`.
+- `cursor-adapter` (servicio NDJSON stdio) se corre en dev con `npm run adapter` (usa `tsx`, no `dist`).
+
+**Tests:**
+- Python: `.venv/bin/python -m pytest -q`. En Linux, 5 módulos no se pueden **coleccionar** porque importan módulos solo-Windows (`winreg`/`win32con`) al cargar: `tests/vision_real`, `tests/application_enrollment_real`, `tests/learned_skills_real`, `tests/unit/test_phase11_learned_skills.py`, `tests/unit/test_phase12_desktop_actions.py`. Ejecuta con `--ignore` de esos 5 → **358 passed**. El resto de suites `*_real` están de-seleccionadas por marker igualmente (solo Windows).
+- TS: `npm test` (vitest) → 4 + 7 tests pasan.
+
+**Build (gotcha):** `npm run build` **falla** en `@jarvis/contracts` con `tsc`/`nodenext` (preexistente: `src/index.ts` reexporta `./audio`/`./ai` sin extensión `.js` y compila el `.test.ts`). No bloquea desarrollo: el runtime usa `tsx` y vitest transpila con esbuild. El build de `cursor-adapter` sí pasa.
+
+**Graphify:** no está instalado en la VM Linux (los instaladores son `.ps1`). Si se necesita el grafo, degradar a inspección directa del código (regla de usuario #10).
