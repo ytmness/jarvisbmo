@@ -17,5 +17,5 @@ New-Item -ItemType Directory -Force -Path data/database, data/logs | Out-Null
 & .\.venv\Scripts\python.exe -c "from pathlib import Path; from jarvis_core.persistence import Database; Database(Path('data/database/jarvis.sqlite3')).migrate(); print('db ready')"
 
 Write-Host "Bootstrap complete."
-&\.venv\Scripts\python.exe --version
+& .\.venv\Scripts\python.exe --version
 node --version
