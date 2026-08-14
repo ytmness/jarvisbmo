@@ -12,7 +12,7 @@ import pytest
 from jarvis_ai_contracts.realtime import BoundedRealtimeContext, RealtimeEventType
 from jarvis_audio.conversation import ConversationSession
 from jarvis_contracts.config import ConversationBackendKind, Environment, JarvisRuntimeConfig, load_runtime_config
-from jarvis_core.ai.realtime import build_realtime_backend
+from jarvis_core.ai.realtime import CurrentTextSpeechBackend, FakeRealtimeConversationBackend, build_realtime_backend
 from jarvis_core.ai.realtime.gemini_live import (
     DEFAULT_GEMINI_LIVE_MODEL,
     GeminiLiveUnavailableError,
@@ -257,17 +257,16 @@ async def test_interrupt_and_close_do_not_hang():
 
 
 @pytest.mark.asyncio
-async def test_send_audio_chunk_is_noop():
-    live = ScriptedLiveSession()
-
-    async def factory(**_kwargs):
-        return live
-
-    backend = GeminiRealtimeConversationBackend(live_session_factory=factory)
-    await backend.start_session(session_id="ses_t", context=_ctx())
-    await backend.send_audio_chunk(b"\x00\x01", sample_rate_hz=16000)
-    assert live.audio_sent == []
-    await backend.close_session()
+async def test_send_audio_chunk_is_noop_on_fake_and_current():
+    ctx = _ctx()
+    fake = FakeRealtimeConversationBackend()
+    await fake.start_session(session_id="ses_t", context=ctx)
+    await fake.send_audio_chunk(b"\x00\x01", sample_rate_hz=16000)
+    await fake.close_session()
+    current = CurrentTextSpeechBackend()
+    await current.start_session(session_id="ses_t", context=ctx)
+    await current.send_audio_chunk(b"\x00\x01", sample_rate_hz=16000)
+    await current.close_session()
 
 
 def test_missing_key_raises_in_test(monkeypatch):

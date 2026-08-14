@@ -465,16 +465,17 @@ Modo: SQLite + WAL. Una escritura dominante (core). Sin servidor externo en Fase
 - Persistencia: `0012_desktop_actions.sql`; API `/v1/windows/actions/*`, `/v1/windows/ground`; CLI `ui-resolve|ui-ground|desktop-plan|desktop-capabilities`.
 - Docs: `PHASE_12_IMPLEMENTATION.md`, ADR-0124+.
 
-### 15.11 Multi-model conversation (Stage 1 / 1.5 / 2A)
+### 15.11 Multi-model conversation (Stage 1 / 1.5 / 2A / 2B)
 
 - `ModelRouter.route_task` → `TaskRoute` (DETERMINISTIC / REALTIME_CONVERSATION / DEEP_REASONING).
 - Texto producto: `jarvis-interactive --text` y `POST /v1/conversation/text` → `run_text_turn` → `MultiModelDispatcher`.
 - PTT: `run_turn` / `POST /v1/conversation/turn` → `AudioPipeline.push_to_talk` (Phase 10). **No** dispatcher hasta Stage 2C explícito.
-- Backends: `CurrentTextSpeechBackend` (default), `FakeRealtimeConversationBackend`, `GeminiRealtimeConversationBackend` (opt-in texto), `FakeDeepReasoningBackend`.
+- PCM Live (diagnóstico): `RealtimeAudioBridge` + `/v1/diagnostics/live-audio/*` — no es voz de producto.
+- Backends: `CurrentTextSpeechBackend` (default), `FakeRealtimeConversationBackend`, `GeminiRealtimeConversationBackend` (texto + PCM wire), `FakeDeepReasoningBackend`.
 - `ToolIntentProposal` → Core `submit_tool` con `registry.risk_map` → Policy/Broker; backends sin broker/Windows/Browser. Gemini **nunca** ejecuta tools.
 - `PersonaProfile` + `ConversationContextBuilder`; episodic in-memory (metadatos, no transcript).
 - Config: `JARVIS_CONVERSATION_BACKEND` (`current` | `fake_realtime` | `gemini_live`); `GEMINI_API_KEY` / `JARVIS_GEMINI_LIVE_MODEL`.
-- Docs: `MULTI_MODEL_CONVERSATION_ARCHITECTURE.md`, ADR-0148–0153.
+- Docs: `MULTI_MODEL_CONVERSATION_ARCHITECTURE.md`, ADR-0148–0154.
 
 ---
 

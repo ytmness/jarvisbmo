@@ -1,6 +1,6 @@
 # MULTI_MODEL_CONVERSATION_ARCHITECTURE.md — Arquitectura multi-modelo
 
-**Estado:** Normativo (Stage 2A — Gemini Live texto opt-in; voz = Phase 10)  
+**Estado:** Normativo (Stage 2B — Gemini Live texto + transporte PCM de diagnóstico; voz producto = Phase 10)  
 **Propietario:** ArchStack LLC  
 **Última revisión:** 2026-08-14
 
@@ -16,7 +16,7 @@ Definir cómo Jarvis enruta turnos entre tres cerebros sin ceder autoridad a nin
 | **Realtime conversation** | Protocol `RealtimeConversationBackend` | Texto: `CurrentTextSpeechBackend` (default), `FakeRealtime`, o `GeminiRealtimeConversationBackend` (opt-in); voz PTT no usa este protocol |
 | **Deep reasoning** | Protocol `DeepReasoningBackend` + `DelegatedTask` | Texto: `FakeDeepReasoningBackend` |
 
-Gemini Live **texto** está implementado como backend opt-in. Default de producto sigue `CURRENT`. PCM / voz Gemini = Stage 2B+.
+Gemini Live **texto** está implementado como backend opt-in. Transporte PCM existe vía `RealtimeAudioBridge` + harness `/v1/diagnostics/live-audio` (no es voz de producto). Default sigue `CURRENT`. Integración PTT = Stage 2C.
 
 ---
 
@@ -92,22 +92,23 @@ Journal episódico: append mínimo de metadatos (route/intent/status), **sin** t
 
 | Env | Valores | Notas |
 |---|---|---|
-| `JARVIS_CONVERSATION_BACKEND` | `current` (default), `fake_realtime`, `gemini_live` | `gemini_live` honrado (texto). Requiere `GEMINI_API_KEY`. |
+| `JARVIS_CONVERSATION_BACKEND` | `current` (default), `fake_realtime`, `gemini_live` | `gemini_live` honrado. Texto = 2A; PCM = harness 2B. |
 | `JARVIS_GEMINI_LIVE_MODEL` | id Live | Default documentado en código; no clavar un id eterno |
 | `GEMINI_API_KEY` | secreto | Solo env; nunca git/SQLite/prompts |
+| `JARVIS_LIVE_AUDIO_TIMEOUT_S` | segundos | Timeout del bridge (default 30) |
 
 ---
 
-## 7. Fuera de Stage 2A
+## 7. Fuera de Stage 2B
 
-- PCM / `send_audio_chunk` callers / `ASSISTANT_AUDIO_CHUNK` (Stage 2B)
 - Meter PTT / `run_turn` en el dispatcher (Stage 2C)
-- Gemini como frontend de voz (Stage 2C)
+- Gemini como frontend de voz de producto (Stage 2C)
+- Captura de mic vía `AudioPipeline` hacia Live
 - Reconnect rico, session recovery, métricas persistidas (Stage 2D)
 - Deep Cursor productivo (`AiOrchestratorDeepAdapter`)
 - Fusionar `session_turns` (PTT) con `recent_turns` (texto)
 - Consolidación durable a Obsidian
 
-`"pon el volumen al 30"` sigue DETERMINISTIC. ToolIntent de Gemini se prueba con frases que IntentRouter no robe o con `functionCall` mockeado.
+`"pon el volumen al 30"` sigue DETERMINISTIC.
 
-Ver ADR-0151, ADR-0152, ADR-0153.
+Ver ADR-0151, ADR-0152, ADR-0153, ADR-0154.

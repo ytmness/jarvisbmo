@@ -8,7 +8,7 @@ alwaysApply: true
 - Leer `docs/` antes de implementar capacidades nuevas.
 - Cursor nunca controla Windows; solo razonamiento y código vía adaptador.
 - Toda acción mutable pasa por broker + motor de políticas L0–L4.
-- Proveedor de deep/código: Cursor. Gemini Live solo como RealtimeConversationBackend (opt-in); nunca ejecuta tools ni recibe el broker.
+- Proveedor de deep/código: Cursor. Gemini Live solo como RealtimeConversationBackend (opt-in); nunca ejecuta tools ni recibe el broker. PCM Live = harness de diagnóstico, no PTT.
 - Voz, STT, TTS, Graphify, Obsidian filesystem, SQLite y Windows automation son locales.
 - No inventar herramientas fuera de `docs/TOOL_CATALOG.md`.
 - No shell libre, no visión en MVP, no acceso remoto, no admin permanente.

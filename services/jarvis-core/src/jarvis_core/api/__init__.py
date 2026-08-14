@@ -56,6 +56,11 @@ class ConversationTextBody(BaseModel):
     text: str = Field(min_length=1, max_length=8000)
 
 
+class LiveAudioChunkBody(BaseModel):
+    pcm_b64: str = Field(min_length=1, max_length=400_000)
+    sample_rate_hz: int = Field(default=16_000, ge=8_000, le=48_000)
+
+
 def create_app(ctx: AppContext | None = None) -> FastAPI:
     ctx = ctx or AppContext.create()
     app = FastAPI(title="Jarvis Core", version="0.1.0")
@@ -430,6 +435,88 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
             "state": runtime.state_machine.state.value,
             "conversation": getattr(runtime.conversation, "activity", None),
         }
+
+    def _live_audio_backend(runtime: Any) -> Any:
+        mm = getattr(runtime.conversation, "_multi_model", None) or {}
+        backend = mm.get("realtime_backend")
+        if getattr(backend, "kind", None) != "gemini_live":
+            return None
+        return backend
+
+    @app.post("/v1/diagnostics/live-audio/start")
+    async def live_audio_start(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        """Diagnostic PCM harness — not the product PTT path."""
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.conversation
+        backend = _live_audio_backend(runtime)
+        if backend is None:
+            raise HTTPException(status_code=409, detail="live audio requires gemini_live backend")
+        from jarvis_ai_contracts.realtime import BoundedRealtimeContext
+        from jarvis_core.ai.realtime.audio_bridge import LiveAudioHarness
+
+        prev = getattr(runtime.conversation, "_live_audio_harness", None)
+        if prev is not None and hasattr(prev, "close"):
+            try:
+                await prev.close()
+            except Exception:
+                pass
+        harness = LiveAudioHarness(backend=backend)
+        result = await harness.start(
+            session_id=session_id,
+            context=BoundedRealtimeContext(session_id=session_id, included=["identity"]),
+        )
+        runtime.conversation._live_audio_harness = harness  # type: ignore[attr-defined]
+        return {"status": result.get("status"), "kind": getattr(backend, "kind", None)}
+
+    @app.post("/v1/diagnostics/live-audio/chunk")
+    async def live_audio_chunk(
+        body: LiveAudioChunkBody,
+        session_id: str = Depends(require_session),
+    ) -> dict[str, Any]:
+        import base64
+
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.conversation
+        harness = getattr(runtime.conversation, "_live_audio_harness", None)
+        if harness is None:
+            raise HTTPException(status_code=409, detail="live audio session not started")
+        try:
+            pcm = base64.b64decode(body.pcm_b64)
+        except Exception:
+            raise HTTPException(status_code=400, detail="invalid pcm_b64")
+        await harness.send_chunk(pcm, sample_rate_hz=body.sample_rate_hz)
+        return harness.status()
+
+    @app.post("/v1/diagnostics/live-audio/interrupt")
+    async def live_audio_interrupt(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.conversation
+        harness = getattr(runtime.conversation, "_live_audio_harness", None)
+        if harness is None:
+            raise HTTPException(status_code=409, detail="live audio session not started")
+        await harness.interrupt()
+        return harness.status()
+
+    @app.post("/v1/diagnostics/live-audio/close")
+    async def live_audio_close(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.conversation
+        harness = getattr(runtime.conversation, "_live_audio_harness", None)
+        if harness is None:
+            raise HTTPException(status_code=409, detail="live audio session not started")
+        await harness.close()
+        status = harness.status()
+        runtime.conversation._live_audio_harness = None  # type: ignore[attr-defined]
+        return status
+
+    @app.get("/v1/diagnostics/live-audio/status")
+    async def live_audio_status(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.conversation
+        harness = getattr(runtime.conversation, "_live_audio_harness", None)
+        if harness is None:
+            return {"status": "idle"}
+        return {"status": "active", **harness.status()}
 
     @app.get("/v1/conversation/status")
     async def conversation_status(session_id: str = Depends(require_session)) -> dict[str, Any]:

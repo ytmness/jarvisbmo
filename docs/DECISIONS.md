@@ -781,6 +781,20 @@
 - Gemini solo propone `ToolIntentProposal`; Core + PolicyEngine + ToolBroker ejecutan
 - Allowlist L0/L1 (`audio.volume.get/set`, `window.list`, `window.active`); sin risk levels en el backend
 - `GEMINI_API_KEY` solo env; `google-genai` opcional; sin key/SDK en DEVELOPMENT/TEST → error ruidoso, no fallback silencioso a Current
-- Un reintento de connect; `send_audio_chunk` es no-op
+- Un reintento de connect; `send_audio_chunk` es no-op (audio = Stage 2B)
+
+**Estado:** Aceptado 2026-08-14.
+
+## ADR-0154 — Stage 2B: transporte PCM Gemini Live; harness ≠ producto
+
+**Contexto:** Stage 2A hablaba texto con Gemini. El Protocol ya tenía `send_audio_chunk` / `ASSISTANT_AUDIO_CHUNK` como no-op. Meter PCM en `run_turn` mezclaría Phase 10 con Live.
+
+**Decisión:**
+- `GeminiRealtimeConversationBackend.enable_audio` (default False) activa `response_modalities=["AUDIO"]`
+- `send_audio_chunk` reenvía PCM al Live API; ingest emite `ASSISTANT_AUDIO_CHUNK`
+- `RealtimeAudioBridge` + `PcmSink` conocen PCM, no mic/PTT/broker
+- Harness `/v1/diagnostics/live-audio/*` y `jarvis-diag live-audio-fixture` — no son `POST /v1/conversation/turn`
+- Cero persistencia de PCM; opt-in `gemini_live` para egress a Google
+- Phase 10 / `run_turn` intactos hasta Stage 2C explícito
 
 **Estado:** Aceptado 2026-08-14.

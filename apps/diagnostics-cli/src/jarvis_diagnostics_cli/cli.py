@@ -278,6 +278,8 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("conversation-turn")
     p_ctext = sub.add_parser("conversation-text")
     p_ctext.add_argument("text")
+    p_laf = sub.add_parser("live-audio-fixture")
+    p_laf.add_argument("wav")
     sub.add_parser("conversation-sleep")
     sub.add_parser("skills")
     p_ss = sub.add_parser("skill-show")
@@ -392,6 +394,30 @@ def main(argv: list[str] | None = None) -> None:
                     indent=2,
                 )
             )
+        elif args.cmd == "live-audio-fixture":
+            import base64
+            import wave
+
+            started = client._post("/v1/diagnostics/live-audio/start", timeout=60.0)
+            print(json.dumps({"start": started}, indent=2, ensure_ascii=False))
+            with wave.open(args.wav, "rb") as wf:
+                rate = wf.getframerate()
+                nch = wf.getnchannels()
+                sampwidth = wf.getsampwidth()
+                frames = wf.readframes(wf.getnframes())
+            if nch != 1 or sampwidth != 2:
+                print(json.dumps({"warning": "expected mono pcm_s16le; sending raw frames anyway"}))
+            frame_bytes = max(2, int(rate * 2 * 0.032))  # ~32ms
+            last = started
+            for i in range(0, len(frames), frame_bytes):
+                chunk = frames[i : i + frame_bytes]
+                last = client._post(
+                    "/v1/diagnostics/live-audio/chunk",
+                    {"pcm_b64": base64.b64encode(chunk).decode("ascii"), "sample_rate_hz": rate},
+                    timeout=60.0,
+                )
+            closed = client._post("/v1/diagnostics/live-audio/close", timeout=60.0)
+            print(json.dumps({"last_chunk": last, "close": closed}, indent=2, ensure_ascii=False, default=str))
         elif args.cmd == "conversation-sleep":
             print(json.dumps(client._post("/v1/conversation/sleep"), indent=2))
         elif args.cmd == "skills":

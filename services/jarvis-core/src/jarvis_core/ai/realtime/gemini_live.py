@@ -1,8 +1,10 @@
-"""Gemini Live realtime backend — text only in Stage 2A. Never executes tools."""
+"""Gemini Live realtime backend — text (2A) + optional PCM wire (2B). Never executes tools."""
 
 from __future__ import annotations
 
+import array
 import asyncio
+import base64
 import logging
 import os
 from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
@@ -23,6 +25,8 @@ log = logging.getLogger("jarvis")
 
 # Live model that accepts TEXT + function calling. Override with JARVIS_GEMINI_LIVE_MODEL.
 DEFAULT_GEMINI_LIVE_MODEL = "gemini-2.0-flash-live-001"
+GEMINI_LIVE_INPUT_RATE_HZ = 16_000
+GEMINI_LIVE_OUTPUT_RATE_HZ = 24_000
 
 # L0/L1 conversational tools only — no risk levels, no full catalog, no L2+.
 LIVE_FUNCTION_DECLARATIONS: list[dict[str, Any]] = [
@@ -151,6 +155,58 @@ def _function_calls(message: Any) -> list[Any]:
     return list(calls)
 
 
+def resample_pcm_s16le(pcm: bytes, src_hz: int, dst_hz: int) -> bytes:
+    """Linear resample of mono pcm_s16le. Gemini wire format, not a capture device."""
+    if not pcm or src_hz == dst_hz or src_hz <= 0 or dst_hz <= 0:
+        return pcm
+    raw = pcm[: len(pcm) - (len(pcm) % 2)]
+    samples = array.array("h")
+    samples.frombytes(raw)
+    n_src = len(samples)
+    if n_src == 0:
+        return b""
+    n_dst = max(1, int(round(n_src * dst_hz / src_hz)))
+    out = array.array("h")
+    if n_src == 1:
+        out.extend([samples[0]] * n_dst)
+        return out.tobytes()
+    last = n_src - 1
+    scale = last / (n_dst - 1)
+    for i in range(n_dst):
+        pos = i * scale
+        i0 = int(pos)
+        i1 = min(i0 + 1, last)
+        frac = pos - i0
+        val = int(samples[i0] * (1.0 - frac) + samples[i1] * frac)
+        if val > 32767:
+            val = 32767
+        elif val < -32768:
+            val = -32768
+        out.append(val)
+    return out.tobytes()
+
+
+def _extract_audio(message: Any) -> bytes:
+    data = getattr(message, "data", None)
+    if isinstance(data, (bytes, bytearray)):
+        return bytes(data)
+    payload = getattr(message, "server_content", None)
+    turn = getattr(payload, "model_turn", None) if payload is not None else None
+    for part in getattr(turn, "parts", None) or []:
+        inline = getattr(part, "inline_data", None) or getattr(part, "inlineData", None)
+        if inline is None:
+            continue
+        raw = getattr(inline, "data", None)
+        if isinstance(raw, (bytes, bytearray)):
+            return bytes(raw)
+        if isinstance(raw, str) and raw:
+            try:
+                return base64.b64decode(raw)
+            except Exception:
+                return b""
+    return b""
+
+
 class _GoogleLiveSessionAdapter:
     """Wraps google-genai async context manager as start/close session."""
 
@@ -163,6 +219,9 @@ class _GoogleLiveSessionAdapter:
 
     async def send_tool_response(self, **kwargs: Any) -> Any:
         return await self._session.send_tool_response(**kwargs)
+
+    async def send_realtime_input(self, **kwargs: Any) -> Any:
+        return await self._session.send_realtime_input(**kwargs)
 
     def receive(self) -> AsyncIterator[Any]:
         return self._session.receive()
@@ -189,6 +248,7 @@ class GeminiRealtimeConversationBackend:
     api_key: str | None = None
     model: str = DEFAULT_GEMINI_LIVE_MODEL
     environment: Environment | str | None = None
+    enable_audio: bool = False
     _session_id: str | None = None
     _context: BoundedRealtimeContext | None = None
     _queue: asyncio.Queue[RealtimeConversationEvent | None] = field(default_factory=asyncio.Queue)
@@ -241,7 +301,7 @@ class GeminiRealtimeConversationBackend:
 
     def _live_config(self, context: BoundedRealtimeContext) -> dict[str, Any]:
         return {
-            "response_modalities": ["TEXT"],
+            "response_modalities": ["AUDIO"] if self.enable_audio else ["TEXT"],
             "system_instruction": _context_system_instruction(context),
             "tools": [{"function_declarations": list(LIVE_FUNCTION_DECLARATIONS)}],
         }
@@ -275,7 +335,12 @@ class GeminiRealtimeConversationBackend:
         self._connect_attempts = 0
         await self._emit(
             RealtimeEventType.SESSION_STARTED,
-            {"kind": self.kind, "included": list(context.included), "model": self.model},
+            {
+                "kind": self.kind,
+                "included": list(context.included),
+                "model": self.model,
+                "audio": self.enable_audio,
+            },
         )
         if self._unavailable_reason:
             await self._emit(
@@ -309,8 +374,23 @@ class GeminiRealtimeConversationBackend:
         return {"status": "started", "session_id": session_id, "kind": self.kind}
 
     async def send_audio_chunk(self, pcm: bytes, *, sample_rate_hz: int) -> None:
-        # Stage 2A: text only — never forward PCM to Gemini.
-        _ = pcm, sample_rate_hz
+        live = self._live
+        if live is None or self._closed:
+            await self._emit(RealtimeEventType.SESSION_ERROR, {"error": "NO_LIVE_SESSION"})
+            return
+        if not pcm:
+            return
+        wire = resample_pcm_s16le(bytes(pcm), int(sample_rate_hz or GEMINI_LIVE_INPUT_RATE_HZ), GEMINI_LIVE_INPUT_RATE_HZ)
+        blob = {"data": wire, "mime_type": f"audio/pcm;rate={GEMINI_LIVE_INPUT_RATE_HZ}"}
+        try:
+            await live.send_realtime_input(audio=blob)
+        except TypeError:
+            try:
+                await live.send_realtime_input(media=blob)
+            except Exception as exc:
+                await self._emit(RealtimeEventType.SESSION_ERROR, {"error": type(exc).__name__})
+        except Exception as exc:
+            await self._emit(RealtimeEventType.SESSION_ERROR, {"error": type(exc).__name__})
 
     async def send_text(self, text: str) -> None:
         assert self._session_id is not None
@@ -362,9 +442,12 @@ class GeminiRealtimeConversationBackend:
         live = self._live
         if live is not None and hasattr(live, "send_realtime_input"):
             try:
-                await live.send_realtime_input(activity_end=True)
+                await live.send_realtime_input(activity="INTERRUPT")
             except Exception:
-                pass
+                try:
+                    await live.send_realtime_input(activity_end=True)
+                except Exception:
+                    pass
         await self._emit(RealtimeEventType.INTERRUPTED, {"reason": "client_interrupt"})
 
     async def close_session(self) -> None:
@@ -432,6 +515,17 @@ class GeminiRealtimeConversationBackend:
         text = _extract_text(message)
         if text:
             await self._emit(RealtimeEventType.ASSISTANT_TEXT, {"text": text})
+        audio = _extract_audio(message)
+        if audio:
+            await self._emit(
+                RealtimeEventType.ASSISTANT_AUDIO_CHUNK,
+                {
+                    "encoding": "pcm_s16le",
+                    "sample_rate_hz": GEMINI_LIVE_OUTPUT_RATE_HZ,
+                    "pcm": audio,
+                    "bytes": len(audio),
+                },
+            )
         if _turn_complete(message):
             await self._emit(RealtimeEventType.TURN_COMPLETE, {"speak_text": text})
 
