@@ -52,6 +52,10 @@ class SpeakBody(BaseModel):
     voice_id: str | None = None
 
 
+class ConversationTextBody(BaseModel):
+    text: str = Field(min_length=1, max_length=8000)
+
+
 def create_app(ctx: AppContext | None = None) -> FastAPI:
     ctx = ctx or AppContext.create()
     app = FastAPI(title="Jarvis Core", version="0.1.0")
@@ -385,6 +389,31 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
         runtime = ctx.get_session(session_id)
         assert runtime and runtime.conversation
         return await runtime.conversation.run_turn(source="api")
+
+    @app.post("/v1/conversation/text")
+    async def conversation_text(
+        body: ConversationTextBody,
+        session_id: str = Depends(require_session),
+    ) -> dict[str, Any]:
+        """Text turn via MultiModelDispatcher — does not capture microphone."""
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.conversation
+        conv = runtime.conversation
+        from jarvis_state.conversation import ConversationState
+
+        sm = conv.conversation_sm
+        if sm is not None and sm.state == ConversationState.DORMANT:
+            sm.force(ConversationState.AWAKE, reason="text_wake")
+        result = await conv.run_text_turn(body.text)
+        if result.get("route") == "sleep" or result.get("slept"):
+            await conv.enter_dormant()
+            result = {**result, "slept": True, "activity": conv.activity}
+        elif sm is not None:
+            if sm.can_transition(ConversationState.WAITING_FOLLOWUP):
+                sm.transition(ConversationState.WAITING_FOLLOWUP, reason="text_done")
+            else:
+                sm.force(ConversationState.WAITING_FOLLOWUP, reason="text_done")
+        return {**result, "activity": conv.activity}
 
     @app.post("/v1/conversation/sleep")
     async def conversation_sleep(session_id: str = Depends(require_session)) -> dict[str, Any]:

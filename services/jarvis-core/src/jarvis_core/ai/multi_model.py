@@ -17,7 +17,8 @@ from jarvis_ai_contracts.realtime import (
     BoundedRealtimeContext,
     RealtimeEventType,
 )
-from jarvis_ai_contracts.task_routing import TaskRoute, TaskRouteKind
+from jarvis_ai_contracts.episodic import EpisodicEvent, EpisodicEventKind
+from jarvis_ai_contracts.task_routing import TaskComplexity, TaskRoute, TaskRouteKind
 from jarvis_ai_contracts.tool_intent import ToolIntentProposal
 from jarvis_core.ai.conversation_context_builder import ConversationContextBuilder
 from jarvis_core.ai.intent_router import IntentDecision, IntentRouter
@@ -39,6 +40,7 @@ class MultiModelDispatcher:
     submit_tool: SubmitTool | None = None
     intent_handler: Any | None = None  # existing deterministic path from AppContext
     session: Any | None = None
+    risk_map_fn: Callable[[], dict[str, Any]] | None = None
     _bg_tasks: dict[str, asyncio.Task[Any]] = field(default_factory=dict)
 
     def _referent_snap(self) -> dict[str, Any]:
@@ -74,7 +76,7 @@ class MultiModelDispatcher:
             cancelled = await self.session.cancel_active_deep_tasks()
             for tid in list(self._bg_tasks.keys()):
                 self._bg_tasks[tid].cancel()
-            return {
+            out = {
                 "status": "cancelled_tasks",
                 "route": "stop",
                 "task_route": task_route.model_dump(mode="json"),
@@ -82,14 +84,22 @@ class MultiModelDispatcher:
                 "speak_text": "Cancelé el análisis.",
                 "intent": getattr(decision.intent, "value", str(decision.intent)),
             }
+            await self._record_episodic(out)
+            return out
 
         if task_route.route_kind == TaskRouteKind.DETERMINISTIC:
-            return await self._deterministic(cleaned, decision, task_route)
+            result = await self._deterministic(cleaned, decision, task_route)
+            await self._record_episodic(result)
+            return result
 
         if task_route.route_kind == TaskRouteKind.DEEP_REASONING:
-            return await self._deep(cleaned, decision, task_route)
+            result = await self._deep(cleaned, decision, task_route)
+            await self._record_episodic(result)
+            return result
 
-        return await self._realtime(cleaned, decision, task_route)
+        result = await self._realtime(cleaned, decision, task_route)
+        await self._record_episodic(result)
+        return result
 
     def _is_cancel_deep(self, text: str) -> bool:
         low = text.lower()
@@ -108,17 +118,22 @@ class MultiModelDispatcher:
                 out = dict(result)
                 out["task_route"] = task_route.model_dump(mode="json")
                 out.setdefault("intent", getattr(decision.intent, "value", str(decision.intent)))
+                speak = str(out.get("speak_text") or "")
+                if self.session is not None and hasattr(self.session, "remember_turn"):
+                    self.session.remember_turn("user", text)
+                    self.session.remember_turn("assistant", speak)
                 return out
-        # Fallback local speak when handler returns None (would normally go to AI).
-        speak = decision.speak or "Listo."
-        return {
-            "status": "completed",
-            "route": decision.route,
-            "intent": getattr(decision.intent, "value", str(decision.intent)),
-            "speak_text": speak,
-            "task_route": task_route.model_dump(mode="json"),
-            "reason_code": decision.reason_code,
-        }
+        # Handler None: same as old CLI — fall through to realtime / ai_ask, not a fake "Listo."
+        fallback = task_route.model_copy(
+            update={
+                "route_kind": TaskRouteKind.REALTIME_CONVERSATION,
+                "complexity": TaskComplexity.FAST,
+                "reason": "deterministic_handler_none",
+            }
+        )
+        out = await self._realtime(text, decision, fallback)
+        out["deterministic_fallback"] = True
+        return out
 
     async def _realtime(
         self, text: str, decision: IntentDecision, task_route: TaskRoute
@@ -167,6 +182,19 @@ class MultiModelDispatcher:
             "backend_kind": getattr(backend, "kind", "unknown"),
         }
 
+    def _risk_for_tool(self, tool_id: str) -> Any:
+        from jarvis_contracts.enums import RiskLevel
+
+        risk: Any = RiskLevel.L1
+        if callable(self.risk_map_fn):
+            try:
+                raw = (self.risk_map_fn() or {}).get(tool_id)
+                if raw is not None:
+                    risk = raw if isinstance(raw, RiskLevel) else RiskLevel(str(raw))
+            except Exception:
+                risk = RiskLevel.L1
+        return risk
+
     async def _execute_tool_intent(self, proposal: ToolIntentProposal) -> dict[str, Any]:
         if self.submit_tool is None:
             return {
@@ -174,15 +202,14 @@ class MultiModelDispatcher:
                 "error_code": "NO_SUBMIT_TOOL",
                 "proposal_id": proposal.proposal_id,
             }
-        from jarvis_contracts.enums import RiskLevel
-
-        # Core validates + Policy/Broker — backend never sees broker.
+        # Registry owns risk — backends never choose L0–L4.
+        risk = self._risk_for_tool(proposal.tool_id)
         try:
             receipt = await self.submit_tool(
                 proposal.session_id,
                 tool_id=proposal.tool_id,
                 arguments=dict(proposal.arguments or {}),
-                expected_risk=RiskLevel.L1,
+                expected_risk=risk,
             )
             status_val = getattr(getattr(receipt, "status", None), "value", str(getattr(receipt, "status", "completed")))
             return {
@@ -296,3 +323,25 @@ class MultiModelDispatcher:
             name = top.get("display_name") or top.get("application_id") or top.get("plane")
             return f"Active referent: {name}" if name else ""
         return ""
+
+    async def _record_episodic(self, result: dict[str, Any]) -> None:
+        """Metadata-only journal entry — never transcripts, PCM, or secrets."""
+        sess = self.session
+        journal = getattr(sess, "episodic_journal", None) if sess is not None else None
+        if journal is None or not hasattr(journal, "append"):
+            return
+        tr = result.get("task_route") if isinstance(result.get("task_route"), dict) else {}
+        kind = str(tr.get("route_kind") or result.get("route") or "turn")
+        intent = str(result.get("intent") or "")
+        status = str(result.get("status") or "")
+        summary = f"{kind} {intent} {status}".strip()[:200]
+        try:
+            await journal.append(
+                EpisodicEvent(
+                    session_id=getattr(sess, "session_id", None),
+                    kind=EpisodicEventKind.OTHER,
+                    summary=summary,
+                )
+            )
+        except Exception:
+            pass

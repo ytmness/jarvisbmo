@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+import logging
 import os
 import secrets
 from dataclasses import dataclass, field
@@ -1567,6 +1568,15 @@ class AppContext:
             async def _submit_for_mm(sid: str, **kwargs: Any) -> Any:
                 return await self.submit_tool(sid, **kwargs)
 
+            def _risk_map() -> dict[str, Any]:
+                fn = getattr(self.registry, "risk_map", None)
+                if callable(fn):
+                    try:
+                        return fn() or {}
+                    except Exception:
+                        return {}
+                return {}
+
             dispatcher = MultiModelDispatcher(
                 intent_router=router,
                 model_router=mm_model_router,
@@ -1577,6 +1587,7 @@ class AppContext:
                 submit_tool=_submit_for_mm,
                 intent_handler=_intent_handler,
                 session=conversation,
+                risk_map_fn=_risk_map,
             )
             conversation.multi_model_handler = dispatcher.handle_text_turn
             conversation.episodic_journal = InMemoryEpisodicJournal()  # type: ignore[attr-defined]
@@ -1589,8 +1600,14 @@ class AppContext:
                 "deep_backend": deep_backend,
             }
         except Exception:
-            # Never break session creation if multi-model wiring fails.
+            # Never break production session creation if multi-model wiring fails.
             conversation.multi_model_handler = None
+            logging.getLogger("jarvis").exception("multi-model wiring failed")
+            from jarvis_contracts.config import Environment as _Env
+
+            env = getattr(self.config, "environment", None)
+            if env in {_Env.DEVELOPMENT, _Env.TEST}:
+                raise
 
         self.db.create_session(session_id, hash_token(token), state=AssistantState.IDLE.value)
         runtime = SessionRuntime(

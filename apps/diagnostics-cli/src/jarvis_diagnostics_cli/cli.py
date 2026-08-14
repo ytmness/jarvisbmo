@@ -276,6 +276,8 @@ def main(argv: list[str] | None = None) -> None:
     sub.add_parser("runtime-status")
     sub.add_parser("conversation-wake")
     sub.add_parser("conversation-turn")
+    p_ctext = sub.add_parser("conversation-text")
+    p_ctext.add_argument("text")
     sub.add_parser("conversation-sleep")
     sub.add_parser("skills")
     p_ss = sub.add_parser("skill-show")
@@ -383,6 +385,13 @@ def main(argv: list[str] | None = None) -> None:
             print(json.dumps(client._post("/v1/conversation/wake", timeout=120.0), indent=2))
         elif args.cmd == "conversation-turn":
             print(json.dumps(client._post("/v1/conversation/turn", timeout=300.0), indent=2))
+        elif args.cmd == "conversation-text":
+            print(
+                json.dumps(
+                    client._post("/v1/conversation/text", {"text": args.text}, timeout=300.0),
+                    indent=2,
+                )
+            )
         elif args.cmd == "conversation-sleep":
             print(json.dumps(client._post("/v1/conversation/sleep"), indent=2))
         elif args.cmd == "skills":

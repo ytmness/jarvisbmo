@@ -38,16 +38,21 @@ def _print_turn(result: dict, *, diagnostic_logs: bool) -> None:
     if isinstance(result.get("ai"), dict) and not reply:
         reply = result["ai"].get("speak_text") or result["ai"].get("response_text") or ""
     route = result.get("route") or (result.get("routing") or {}).get("route")
+    tr = result.get("task_route") if isinstance(result.get("task_route"), dict) else {}
     if transcript:
         if transcript_raw and transcript_raw != transcript:
             print(f"Tú (STT): {transcript_raw}")
             print(f"Tú (corregido): {transcript}")
         else:
             print(f"Tú: {transcript}")
-    if route and not diagnostic_logs:
+    if route or tr.get("route_kind"):
         tool = result.get("tool_id") or (result.get("routing") or {}).get("tool_id")
         reason = result.get("reason_code") or (result.get("routing") or {}).get("reason_code")
-        bits = [f"ruta={route}"]
+        bits = []
+        if route:
+            bits.append(f"ruta={route}")
+        if tr.get("route_kind"):
+            bits.append(f"task={tr.get('route_kind')}")
         if tool:
             bits.append(f"tool={tool}")
         if reason:
@@ -199,6 +204,7 @@ async def _run(
 
 
 async def _text_turn(runtime, text: str) -> dict:
+    """Product text path — MultiModelDispatcher via ConversationSession.run_text_turn."""
     audio = runtime.audio
     conv = runtime.conversation
     from jarvis_state.conversation import ConversationState
@@ -208,60 +214,37 @@ async def _text_turn(runtime, text: str) -> dict:
         sm.force(ConversationState.AWAKE, reason="text_wake")
     sm.force(ConversationState.ROUTING, reason="text")
 
-    intent_result = None
-    if audio.intent_handler is not None:
-        intent_result = await audio.intent_handler(text)
-    if intent_result and intent_result.get("route") in {
-        "fast_path",
-        "sleep",
-        "stop",
-        "desktop_plan",
-        "learned_skill",
-    }:
-        speak = intent_result.get("speak_text") or ""
-        if speak and audio.speech is not None:
-            from jarvis_audio_contracts.models import SpeechRequest
-            from jarvis_contracts.ids import new_id
-
-            await audio.speech.speak(
-                SpeechRequest(text=speak, session_id=runtime.session_id, request_id=new_id("req"), language="es-MX")
-            )
-        if intent_result.get("route") == "sleep":
-            await conv.enter_dormant()
-            return {**intent_result, "activity": conv.activity, "slept": True, "transcript": text}
-        if sm.can_transition(ConversationState.WAITING_FOLLOWUP):
-            sm.transition(ConversationState.WAITING_FOLLOWUP, reason="text_done")
-        else:
-            sm.force(ConversationState.WAITING_FOLLOWUP, reason="text_done")
-        conv.touch()
-        conv.last_routing = {
-            "route": intent_result.get("route"),
-            "intent": intent_result.get("intent"),
-            "tool_id": intent_result.get("tool_id"),
-            "capability_status": intent_result.get("capability_status"),
-            "reason_code": intent_result.get("reason_code"),
-        }
-        return {**intent_result, "activity": conv.activity, "transcript": text}
-
-    if audio.ai_ask is None:
-        return {"status": "no_ai", "activity": conv.activity, "transcript": text}
-    if sm.can_transition(ConversationState.THINKING):
-        sm.transition(ConversationState.THINKING, reason="ai")
-    ai = await audio.ai_ask(text)
-    reply = (ai or {}).get("speak_text") or (ai or {}).get("response_text") or ""
-    if reply and audio.speech is not None:
+    result = await conv.run_text_turn(text)
+    speak = (
+        result.get("speak_text")
+        or (result.get("ai") or {}).get("speak_text")
+        or (result.get("ai") or {}).get("response_text")
+        or ""
+    )
+    if speak and audio is not None and getattr(audio, "speech", None) is not None:
         from jarvis_audio_contracts.models import SpeechRequest
         from jarvis_contracts.ids import new_id
 
         await audio.speech.speak(
-            SpeechRequest(text=reply, session_id=runtime.session_id, request_id=new_id("req"), language="es-MX")
+            SpeechRequest(
+                text=speak,
+                session_id=runtime.session_id,
+                request_id=new_id("req"),
+                language="es-MX",
+            )
         )
+
+    route = result.get("route")
+    if route == "sleep" or result.get("slept"):
+        await conv.enter_dormant()
+        return {**result, "activity": conv.activity, "slept": True, "transcript": text}
+
     if sm.can_transition(ConversationState.WAITING_FOLLOWUP):
-        sm.transition(ConversationState.WAITING_FOLLOWUP, reason="ai_done")
+        sm.transition(ConversationState.WAITING_FOLLOWUP, reason="text_done")
     else:
-        sm.force(ConversationState.WAITING_FOLLOWUP, reason="ai_done")
+        sm.force(ConversationState.WAITING_FOLLOWUP, reason="text_done")
     conv.touch()
-    return {"status": "ai", "ai": ai, "activity": conv.activity, "transcript": text, "route": "cursor"}
+    return {**result, "activity": conv.activity, "transcript": text}
 
 
 def main(argv: list[str] | None = None) -> None:

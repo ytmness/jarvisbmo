@@ -104,6 +104,9 @@ class ConversationSession:
             except Exception:
                 pass
         self.last_deep_result = result
+        status_val = getattr(status, "value", status)
+        if status_val in {"COMPLETED", "FAILED", "CANCELLED"}:
+            self.active_tasks.pop(task_id, None)
 
     async def cancel_active_deep_tasks(self) -> list[str]:
         cancelled: list[str] = []
@@ -135,6 +138,7 @@ class ConversationSession:
                 except Exception:
                     pass
             cancelled.append(tid)
+            self.active_tasks.pop(tid, None)
         return cancelled
 
     def remember_turn(self, role: str, text: str) -> None:

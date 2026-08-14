@@ -389,6 +389,31 @@ Tests `tests/unit/test_multi_model_stage1.py` verdes; default `CURRENT`; backend
 
 ---
 
+## 8f. Stage 1.5 — One Jarvis Core (texto)
+
+**Estado:** **Implemented** — 2026-08-14  
+**Orden:** tras Stage 1; **antes** de Gemini Live (Stage 2). **No** mete PTT en el dispatcher.
+
+### Objetivo
+
+Que `jarvis-interactive --text` y `POST /v1/conversation/text` usen `MultiModelDispatcher` como cerebro de texto, conservando Phase 10 para voz.
+
+### Entregables
+
+| Entregable | Ubicación |
+|---|---|
+| CLI texto → `run_text_turn` | `jarvis_core/interactive.py` `_text_turn` |
+| API texto | `POST /v1/conversation/text`; `jarvis-diag conversation-text` |
+| Risk de ToolIntent | `MultiModelDispatcher.risk_map_fn` |
+| Tests | `tests/unit/test_multi_model_stage15_text_path.py` |
+| ADR | ADR-0152 |
+
+### Condición de salida
+
+Texto produce `task_route` DETERMINISTIC / REALTIME / DEEP; `run_turn` no llama `multi_model_handler`; F10 unitarios verdes.
+
+---
+
 ## 9. Dependencias cruzadas
 
 ```mermaid
@@ -459,4 +484,5 @@ Ninguna fase posterior puede contradecir SECURITY_MODEL sin actualización expl�
 | 2026-08-08 | §8c Fase 11 Teach Mode / Learned Skills |
 | 2026-08-08 | §8d Fase 12 Safe Desktop Actions & Visual Grounding |
 | 2026-08-11 | §8e Stage 1 multi-model interfaces + fakes (sin Gemini) |
+| 2026-08-14 | §8f Stage 1.5 texto vía dispatcher; PTT intacto |
 | 2026-08-06 | Creación inicial Fase 0 |

@@ -756,3 +756,17 @@
 - Vision package: imports WinRT/ctypes lazy para hosts no-Windows en modo fake
 
 **Estado:** Aceptado 2026-08-11. Ver `MULTI_MODEL_CONVERSATION_ARCHITECTURE.md` y `STAGE_1_MULTI_MODEL_CLOSE_REPORT.md`.
+
+## ADR-0152 — Stage 1.5: un cerebro de texto; PTT intacto
+
+**Contexto:** Stage 1 cableó `MultiModelDispatcher` solo en tests (`run_text_turn`). Voz, API `conversation/turn` y `jarvis-interactive --text` seguían el path Phase 10.
+
+**Decisión:**
+- Texto producto (`jarvis-interactive --text`, `POST /v1/conversation/text`) → `run_text_turn` → dispatcher
+- `POST /v1/conversation/turn` y `run_turn` siguen PTT / `push_to_talk` (no dispatcher)
+- ToolIntent usa `registry.risk_map[tool_id]`, no L1 fijo
+- DETERMINISTIC + `intent_handler is None` → REALTIME (no “Listo.”)
+- `complete_task` retira de `active_tasks`; journal episódico solo metadatos
+- No meter PTT en el dispatcher hasta Stage 2 explícito
+
+**Estado:** Aceptado 2026-08-14.
