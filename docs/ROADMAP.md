@@ -414,6 +414,36 @@ Texto produce `task_route` DETERMINISTIC / REALTIME / DEEP; `run_turn` no llama 
 
 ---
 
+## 8g. Stage 2A — Gemini Live texto
+
+**Estado:** **Implemented** — 2026-08-14  
+**Orden:** tras Stage 1.5. **No** mete PTT ni PCM.
+
+### Objetivo
+
+Backend `GeminiRealtimeConversationBackend` para turnos REALTIME de texto (`send_text` / `receive_events` / `send_tool_result`). Gemini propone; Core autoriza.
+
+### Entregables
+
+| Entregable | Ubicación |
+|---|---|
+| Backend Live texto | `jarvis_core/ai/realtime/gemini_live.py` |
+| Loader `gemini_live` | `JarvisRuntimeConfig` + `build_realtime_backend` |
+| Tests | `tests/unit/test_multi_model_stage2a_gemini_text.py` |
+| ADR | ADR-0153 |
+
+### Siguientes (no en 2A)
+
+- **2B** puente PCM / `send_audio_chunk`
+- **2C** Gemini como frontend de voz; PTT aún no entra al dispatcher salvo decisión explícita
+- **2D** reconnect rico, timeouts, usage persistido, session recovery
+
+### Condición de salida
+
+Tests 2A mock verdes; `run_turn` intacto; Graphify sin path dirigido GeminiRealtime → ToolBroker; default `CURRENT`.
+
+---
+
 ## 9. Dependencias cruzadas
 
 ```mermaid
@@ -485,4 +515,5 @@ Ninguna fase posterior puede contradecir SECURITY_MODEL sin actualización expl�
 | 2026-08-08 | §8d Fase 12 Safe Desktop Actions & Visual Grounding |
 | 2026-08-11 | §8e Stage 1 multi-model interfaces + fakes (sin Gemini) |
 | 2026-08-14 | §8f Stage 1.5 texto vía dispatcher; PTT intacto |
+| 2026-08-14 | §8g Stage 2A Gemini Live texto; Gemini no ejecuta tools |
 | 2026-08-06 | Creación inicial Fase 0 |

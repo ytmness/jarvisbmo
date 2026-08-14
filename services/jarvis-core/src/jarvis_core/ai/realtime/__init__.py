@@ -1,4 +1,4 @@
-"""Realtime conversation backend implementations (Stage 1 — no Gemini)."""
+"""Realtime conversation backend implementations (Stage 2A — Gemini Live text opt-in)."""
 
 from __future__ import annotations
 
@@ -293,11 +293,17 @@ def build_realtime_backend(
     kind: ConversationBackendKind | str,
     *,
     ai_ask: Any | None = None,
-) -> FakeRealtimeConversationBackend | CurrentTextSpeechBackend:
+    live_session_factory: Any | None = None,
+    environment: Any | None = None,
+) -> FakeRealtimeConversationBackend | CurrentTextSpeechBackend | Any:
     raw = kind.value if isinstance(kind, ConversationBackendKind) else str(kind)
     if raw == ConversationBackendKind.FAKE_REALTIME.value:
         return FakeRealtimeConversationBackend()
     if raw == ConversationBackendKind.GEMINI_LIVE.value:
-        # Stage 1: not available — fall back to current adapter.
-        return CurrentTextSpeechBackend(ai_ask=ai_ask)
+        from jarvis_core.ai.realtime.gemini_live import GeminiRealtimeConversationBackend
+
+        return GeminiRealtimeConversationBackend.from_env(
+            live_session_factory=live_session_factory,
+            environment=environment,
+        )
     return CurrentTextSpeechBackend(ai_ask=ai_ask)

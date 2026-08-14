@@ -1561,6 +1561,7 @@ class AppContext:
             realtime_backend = build_realtime_backend(
                 backend_kind,
                 ai_ask=getattr(audio, "ai_ask", None),
+                environment=getattr(self.config, "environment", None),
             )
             # Stage 1: deep DelegatedTask path is always Fake (no Cursor network required).
             deep_backend = build_deep_backend(fake=True, orchestrator=None)

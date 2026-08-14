@@ -14,7 +14,6 @@ from jarvis_ai_contracts.tool_intent import ToolIntentProposal
 class ConversationBackendKind(StrEnum):
     CURRENT = "current"
     FAKE_REALTIME = "fake_realtime"
-    # Reserved for Stage 2 — loader must reject until implemented.
     GEMINI_LIVE = "gemini_live"
 
 

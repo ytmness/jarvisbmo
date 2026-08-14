@@ -46,7 +46,7 @@ Jarvis existe para convertir intención hablada o escrita en acciones de escrito
 | Usuarios concurrentes | 1 (identidad de sesión de Windows del propietario) |
 | Acceso remoto | Deshabilitado en Fases 0–2 |
 | Idioma primario | Español es-419; comandos mixtos es/en |
-| Proveedor IA de pago | Solo Cursor |
+| Proveedor IA de pago | Cursor (deep/código). Gemini Live solo como `RealtimeConversationBackend` (Stage 2A texto; voz 2B+). Gemini **nunca** ejecuta tools. |
 | Componentes locales/gratuitos | Voz, STT, TTS, Graphify, Obsidian FS, SQLite, Windows automation, observabilidad local |
 
 ---
@@ -58,7 +58,7 @@ Las siguientes capacidades **no** forman parte del producto inicial y no deben i
 - Visión continua de pantalla ni OCR como camino primario de automatización.
 - Control remoto desde otro dispositivo o exposición de API en la LAN.
 - Multi-usuario, cuentas de equipo o Row-Level Security en PostgreSQL (pospuesto a Fase 3 y solo si se justifica).
-- APIs de IA de pago distintas de Cursor (OpenAI, Anthropic, Gemini, etc. contratadas directamente).
+- APIs de IA de pago distintas de Cursor (OpenAI, Anthropic, etc. contratadas directamente). **Excepción Stage 2:** Gemini Live únicamente como `RealtimeConversationBackend` (propone `ToolIntentProposal`; Core + Policy + Broker ejecutan). No usar Gemini para deep/código ni pasarle ToolBroker.
 - Envío de mensajes, correos, publicaciones sociales o compras.
 - Eliminación permanente de archivos del usuario (excepto la excepción documentada de undo de creación propia; ver §8).
 - `git push`, instalación de software, cambios de firewall/servicios o elevación UAC permanente.

@@ -770,3 +770,17 @@
 - No meter PTT en el dispatcher hasta Stage 2 explícito
 
 **Estado:** Aceptado 2026-08-14.
+
+## ADR-0153 — Stage 2A: Gemini Live texto; Gemini nunca ejecuta tools
+
+**Contexto:** Stage 1.5 unificó el path de texto en `MultiModelDispatcher`. Faltaba un backend realtime real. PRODUCT_SPEC prohibía Gemini; la excepción debe ser estrecha.
+
+**Decisión:**
+- `JARVIS_CONVERSATION_BACKEND=gemini_live` instancia `GeminiRealtimeConversationBackend` (Live API, `response_modalities=TEXT`)
+- Default sigue `CURRENT`; PTT / `run_turn` / PCM no cambian
+- Gemini solo propone `ToolIntentProposal`; Core + PolicyEngine + ToolBroker ejecutan
+- Allowlist L0/L1 (`audio.volume.get/set`, `window.list`, `window.active`); sin risk levels en el backend
+- `GEMINI_API_KEY` solo env; `google-genai` opcional; sin key/SDK en DEVELOPMENT/TEST → error ruidoso, no fallback silencioso a Current
+- Un reintento de connect; `send_audio_chunk` es no-op
+
+**Estado:** Aceptado 2026-08-14.

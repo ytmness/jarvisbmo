@@ -260,9 +260,9 @@ def test_default_backend_is_current():
     assert cfg.conversation_backend == ConversationBackendKind.CURRENT
 
 
-def test_gemini_live_falls_back_in_loader(monkeypatch):
+def test_gemini_live_honored_in_loader(monkeypatch):
     monkeypatch.setenv("JARVIS_CONVERSATION_BACKEND", "gemini_live")
     from jarvis_contracts.config import load_runtime_config
 
     cfg = load_runtime_config()
-    assert cfg.conversation_backend == ConversationBackendKind.CURRENT
+    assert cfg.conversation_backend == ConversationBackendKind.GEMINI_LIVE

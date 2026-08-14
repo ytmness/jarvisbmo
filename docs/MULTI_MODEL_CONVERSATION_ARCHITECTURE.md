@@ -1,6 +1,6 @@
 # MULTI_MODEL_CONVERSATION_ARCHITECTURE.md — Arquitectura multi-modelo
 
-**Estado:** Normativo (Stage 1.5 — texto producto vía dispatcher; voz = Phase 10)  
+**Estado:** Normativo (Stage 2A — Gemini Live texto opt-in; voz = Phase 10)  
 **Propietario:** ArchStack LLC  
 **Última revisión:** 2026-08-14
 
@@ -10,13 +10,13 @@
 
 Definir cómo Jarvis enruta turnos entre tres cerebros sin ceder autoridad a ningún proveedor:
 
-| Capa | Rol | Stage 1.5 |
+| Capa | Rol | Stage 2A |
 |---|---|---|
 | **Deterministic** | IntentRouter + fast path / learned / desktop_plan | Producción (texto + PTT fast path) |
-| **Realtime conversation** | Protocol `RealtimeConversationBackend` | Texto: `CurrentTextSpeechBackend` (default) o `FakeRealtime`; voz PTT no usa este protocol |
+| **Realtime conversation** | Protocol `RealtimeConversationBackend` | Texto: `CurrentTextSpeechBackend` (default), `FakeRealtime`, o `GeminiRealtimeConversationBackend` (opt-in); voz PTT no usa este protocol |
 | **Deep reasoning** | Protocol `DeepReasoningBackend` + `DelegatedTask` | Texto: `FakeDeepReasoningBackend` |
 
-Gemini Live **no** está implementado. `JARVIS_CONVERSATION_BACKEND=gemini_live` cae a `current`.
+Gemini Live **texto** está implementado como backend opt-in. Default de producto sigue `CURRENT`. PCM / voz Gemini = Stage 2B+.
 
 ---
 
@@ -26,7 +26,7 @@ Gemini Live **no** está implementado. `JARVIS_CONVERSATION_BACKEND=gemini_live`
 2. Backends realtime/deep **nunca** reciben `ToolBroker`, Windows, Browser ni filesystem mutable.  
 3. Propuestas de herramienta usan `ToolIntentProposal` (provider-neutral), no `ToolProposal` de Cursor.  
 4. El **riesgo** lo decide el `ToolRegistry` + PolicyEngine, nunca el backend (`expected_risk` desde `risk_map`, no L1 fijo).  
-5. Cursor sigue siendo el único proveedor de IA de pago autorizado para deep/producción; Gemini Live (Stage 2) es excepción solo-voz documentada aparte.  
+5. Cursor sigue siendo el proveedor de IA de pago para deep/código. Gemini Live (Stage 2A) es excepción solo como `RealtimeConversationBackend`; **nunca ejecuta tools**.  
 6. Default de producción: `ConversationBackendKind.CURRENT`.  
 7. Un solo runtime: `ConversationSession` + `ConversationStateMachine` + `MultiModelDispatcher`.  
 8. **PTT / `run_turn` no entra al dispatcher** hasta un Stage 2 explícito. Voz = Phase 10 (`AudioPipeline.push_to_talk` → `intent_handler` / `ai_ask`).
@@ -52,7 +52,9 @@ run_text_turn(text)
   → DETERMINISTIC: intent_handler (Policy/Broker)
        si handler None → REALTIME (mismo backend CURRENT / fake)
   → REALTIME: build_realtime context → backend events
+       (CURRENT | FakeRealtime | GeminiLive si JARVIS_CONVERSATION_BACKEND=gemini_live)
        TOOL_INTENT_PROPOSED → _execute_tool_intent(risk_map[tool_id]) → submit_tool
+       send_tool_result vuelve al backend (Gemini: function_response; no ejecuta)
   → DEEP: register DelegatedTask → FakeDeep async → complete_task (sale de active_tasks)
 ```
 
@@ -90,17 +92,22 @@ Journal episódico: append mínimo de metadatos (route/intent/status), **sin** t
 
 | Env | Valores | Notas |
 |---|---|---|
-| `JARVIS_CONVERSATION_BACKEND` | `current` (default), `fake_realtime`, `gemini_live` | `gemini_live` → `current` hasta Stage 2 |
+| `JARVIS_CONVERSATION_BACKEND` | `current` (default), `fake_realtime`, `gemini_live` | `gemini_live` honrado (texto). Requiere `GEMINI_API_KEY`. |
+| `JARVIS_GEMINI_LIVE_MODEL` | id Live | Default documentado en código; no clavar un id eterno |
+| `GEMINI_API_KEY` | secreto | Solo env; nunca git/SQLite/prompts |
 
 ---
 
-## 7. Fuera de Stage 1.5
+## 7. Fuera de Stage 2A
 
-- Gemini Live / `google-genai`
-- Meter PTT / `run_turn` en el dispatcher
-- PCM realtime / `send_audio_chunk` callers
+- PCM / `send_audio_chunk` callers / `ASSISTANT_AUDIO_CHUNK` (Stage 2B)
+- Meter PTT / `run_turn` en el dispatcher (Stage 2C)
+- Gemini como frontend de voz (Stage 2C)
+- Reconnect rico, session recovery, métricas persistidas (Stage 2D)
 - Deep Cursor productivo (`AiOrchestratorDeepAdapter`)
 - Fusionar `session_turns` (PTT) con `recent_turns` (texto)
 - Consolidación durable a Obsidian
 
-Ver `STAGE_1_MULTI_MODEL_CLOSE_REPORT.md`, ADR-0151, ADR-0152.
+`"pon el volumen al 30"` sigue DETERMINISTIC. ToolIntent de Gemini se prueba con frases que IntentRouter no robe o con `functionCall` mockeado.
+
+Ver ADR-0151, ADR-0152, ADR-0153.

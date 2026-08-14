@@ -20,7 +20,7 @@ Jarvis es un asistente de escritorio para Windows 11 de ArchStack LLC. El núcle
 ## Reglas duras
 
 - No inventes herramientas fuera de `docs/TOOL_CATALOG.md` sin actualizar primero ese documento y `docs/PERMISSIONS.md`.
-- No conectes OpenAI, Anthropic, Gemini u otra API de IA de pago. Cursor es el único servicio de IA de pago. (Gemini Live queda diferido a Stage 2 y solo como backend de voz realtime; no está habilitado en Stage 1.)
+- No conectes OpenAI, Anthropic u otra API de IA de pago. Cursor es el proveedor de deep/código. Gemini Live (Stage 2A) es excepción solo como `RealtimeConversationBackend` de texto opt-in (`JARVIS_CONVERSATION_BACKEND=gemini_live`); nunca recibe ToolBroker/Windows/Browser y nunca ejecuta tools.
 - Voz, STT, TTS, Graphify, Obsidian (archivos), SQLite, automatización Windows y observabilidad deben ser locales o gratuitos.
 - Backends realtime/deep nunca reciben ToolBroker, Windows, Browser ni FS mutable; solo proponen `ToolIntentProposal`.
 - No meter PTT / `ConversationSession.run_turn` en `MultiModelDispatcher` hasta un Stage 2 explícito. Texto usa `run_text_turn`; voz sigue Phase 10.

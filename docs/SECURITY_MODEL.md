@@ -46,7 +46,7 @@ Definir amenazas, supuestos, controles y límites honestos de Jarvis. La segurid
 ## 5. Activos a proteger
 
 1. Integridad del sistema de archivos del usuario.
-2. Secretos: `CURSOR_API_KEY`, tokens MCP/Obsidian futuros, credenciales en memoria.
+2. Secretos: `CURSOR_API_KEY`, `GEMINI_API_KEY` (opt-in Stage 2A), tokens MCP/Obsidian futuros, credenciales en memoria.
 3. Privacidad: audio, transcripciones, contenido de notas y código.
 4. Integridad de la auditoría (detección de alteración trivial).
 5. Presupuesto y cuota de Cursor (abuso / loops).
@@ -173,9 +173,10 @@ flowchart LR
 
 ### 9.2 Secretos
 
-- `CURSOR_API_KEY` en Windows Credential Manager o DPAPI; nunca en git, prompts o logs.
-- Redacción de patrones de secretos antes de auditoría/TTS.
-- Entorno de procesos hijos: allowlist (p. ej. `PATH` mínimo, `CURSOR_*` necesarios, `LANG`).
+- `CURSOR_API_KEY` y `GEMINI_API_KEY` (si Gemini Live está opt-in) en env / Credential Manager; nunca en git, prompts o logs.
+- Redacción de patrones de secretos antes de auditoría/TTS (`gemini_api_key`, `AIza…`).
+- Egress Gemini: solo API de Google cuando `JARVIS_CONVERSATION_BACKEND=gemini_live`; la API local sigue en `127.0.0.1`.
+- Entorno de procesos hijos: allowlist (p. ej. `PATH` mínimo, `CURSOR_*` necesarios, `LANG`). No filtrar `GEMINI_API_KEY` a procesos hijo (browser/Playwright).
 - Rotación documentada en runbook (Fase 1 docs operativos).
 
 ### 9.3 Cursor
