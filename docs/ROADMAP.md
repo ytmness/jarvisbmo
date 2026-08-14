@@ -444,6 +444,36 @@ Tests 2A mock verdes; `run_turn` intacto; Graphify sin path dirigido GeminiRealt
 
 ---
 
+## 8h. Stage 2B — Gemini Live Audio Transport
+
+**Estado:** **Implemented** — 2026-08-14  
+**Orden:** tras Stage 2A. **No** reemplaza Phase 10.
+
+### Objetivo
+
+Transporte PCM bidireccional (`send_audio_chunk` ↔ `ASSISTANT_AUDIO_CHUNK`) vía `RealtimeAudioBridge`. Harness de diagnóstico, no voz de producto.
+
+### Entregables
+
+| Entregable | Ubicación |
+|---|---|
+| Wire PCM Gemini | `gemini_live.py` `enable_audio` / `send_audio_chunk` |
+| Bridge | `jarvis_core/ai/realtime/audio_bridge.py` |
+| Harness | `/v1/diagnostics/live-audio/*`; `jarvis-diag live-audio-fixture` |
+| Tests | `tests/unit/test_multi_model_stage2b_audio_transport.py` |
+| ADR | ADR-0154 |
+
+### Siguientes (no en 2B)
+
+- **2C** integración de voz (PTT vs Live, VAD/STT, barge-in)
+- **2D** reconnect rico, session recovery, usage persistido
+
+### Condición de salida
+
+Tests 2B mock verdes; `run_turn` / `conversation/turn` intactos; Graphify sin path Gemini/Bridge → ToolBroker.
+
+---
+
 ## 9. Dependencias cruzadas
 
 ```mermaid
@@ -516,4 +546,5 @@ Ninguna fase posterior puede contradecir SECURITY_MODEL sin actualización expl�
 | 2026-08-11 | §8e Stage 1 multi-model interfaces + fakes (sin Gemini) |
 | 2026-08-14 | §8f Stage 1.5 texto vía dispatcher; PTT intacto |
 | 2026-08-14 | §8g Stage 2A Gemini Live texto; Gemini no ejecuta tools |
+| 2026-08-14 | §8h Stage 2B transporte PCM Gemini Live; harness ≠ PTT |
 | 2026-08-06 | Creación inicial Fase 0 |
