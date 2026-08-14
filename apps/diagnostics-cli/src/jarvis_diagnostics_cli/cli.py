@@ -11,6 +11,17 @@ import httpx
 DEFAULT_BASE = os.environ.get("JARVIS_BASE_URL", "http://127.0.0.1:8741")
 
 
+def session_env_exports(session_id: str, token: str, *, powershell: bool | None = None) -> str:
+    """Shell snippet to persist a diagnostic session in the current terminal."""
+    if powershell is None:
+        powershell = os.name == "nt"
+    if powershell:
+        sid = session_id.replace("'", "''")
+        tok = token.replace("'", "''")
+        return f"$env:JARVIS_SESSION_ID='{sid}'\n$env:JARVIS_SESSION_TOKEN='{tok}'"
+    return f"export JARVIS_SESSION_ID={session_id}\nexport JARVIS_SESSION_TOKEN={token}"
+
+
 class DiagClient:
     def __init__(self, base: str) -> None:
         self.base = base.rstrip("/")
@@ -43,10 +54,7 @@ class DiagClient:
         self.session_id = data["session_id"]
         self.token = data["token"]
         print(json.dumps({"session_id": self.session_id, "token": "[REDACTED]", "state": data["state"]}))
-        print(
-            f"export JARVIS_SESSION_ID={self.session_id}\nexport JARVIS_SESSION_TOKEN={self.token}",
-            file=sys.stderr,
-        )
+        print(session_env_exports(self.session_id, self.token), file=sys.stderr)
         return data
 
     def state(self) -> Any:
