@@ -14,6 +14,7 @@ SECRET_KEYS = {
     "api_key",
     "apikey",
     "cursor_api_key",
+    "gemini_api_key",
     "secret",
     "bearer",
     "session_token",
@@ -24,6 +25,8 @@ SECRET_PATTERNS = [
     re.compile(r"(?i)bearer\s+[a-z0-9\-._~+/]+=*"),
     re.compile(r"(?i)sk-[a-z0-9]{10,}"),
     re.compile(r"(?i)cursor_api_key\s*[:=]\s*\S+"),
+    re.compile(r"(?i)gemini_api_key\s*[:=]\s*\S+"),
+    re.compile(r"(?i)\bAIza[0-9A-Za-z\-_]{20,}"),
 ]
 
 

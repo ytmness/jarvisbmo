@@ -17,7 +17,7 @@ class ConversationBackendKind(StrEnum):
 
     CURRENT = "current"
     FAKE_REALTIME = "fake_realtime"
-    GEMINI_LIVE = "gemini_live"  # Stage 2 — rejected by loader until implemented
+    GEMINI_LIVE = "gemini_live"
 
 
 class ConfirmationTtlConfig(BaseModel):
@@ -49,8 +49,5 @@ def load_runtime_config() -> JarvisRuntimeConfig:
     try:
         backend = ConversationBackendKind(backend_raw)
     except ValueError:
-        backend = ConversationBackendKind.CURRENT
-    # Stage 1: gemini_live not implemented — fall back to current.
-    if backend == ConversationBackendKind.GEMINI_LIVE:
         backend = ConversationBackendKind.CURRENT
     return JarvisRuntimeConfig(environment=env, conversation_backend=backend)

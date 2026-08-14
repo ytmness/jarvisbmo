@@ -104,6 +104,7 @@ norecursedirs = [".git", ".venv", "node_modules", "developer_repo_template", "gr
 markers = [
   "hardware: tests requiring microphone/speakers/local models (deselected by default)",
   "cursor_real: tests that call the real Cursor SDK (deselected by default)",
+  "gemini_real: tests that call the real Gemini Live API (deselected by default)",
   "windows_real: tests that drive real Windows UIA/audio (deselected by default)",
   "memory_real: tests that use a temporary real Markdown vault (deselected by default)",
   "obsidian_real: tests that require Obsidian installed (deselected by default)",
@@ -124,4 +125,4 @@ markers = [
   "cursor_visual_grounding_real: visual grounding via Cursor after credential rotation (deselected by default)",
   "optional: optional security/network checks that still run in the default suite",
 ]
-addopts = "-m \"not hardware and not cursor_real and not windows_real and not memory_real and not obsidian_real and not graphify_real and not developer_real and not cursor_developer_real and not browser_real and not vision_real and not wgc_real and not cursor_vision_real and not cursor_vision_capability_real and not conversational_real and not conversation_cursor_real and not learned_skills_real and not application_enrollment_real and not desktop_actions_real and not visual_grounding_real and not cursor_visual_grounding_real\""
+addopts = "-m \"not hardware and not cursor_real and not windows_real and not memory_real and not obsidian_real and not graphify_real and not developer_real and not cursor_developer_real and not browser_real and not vision_real and not wgc_real and not cursor_vision_real and not cursor_vision_capability_real and not conversational_real and not conversation_cursor_real and not learned_skills_real and not application_enrollment_real and not desktop_actions_real and not visual_grounding_real and not cursor_visual_grounding_real and not gemini_real\""

@@ -31,6 +31,9 @@ dependencies = [
   "pyyaml>=6.0",
 ]
 
+[project.optional-dependencies]
+gemini = ["google-genai>=1.40"]
+
 [project.scripts]
 jarvis-core = "jarvis_core.__main__:main"
 jarvis-interactive = "jarvis_core.interactive:main"
