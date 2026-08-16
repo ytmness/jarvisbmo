@@ -1,6 +1,6 @@
 # MULTI_MODEL_CONVERSATION_ARCHITECTURE.md — Arquitectura multi-modelo
 
-**Estado:** Normativo (Stage 2B — Gemini Live texto + transporte PCM de diagnóstico; voz producto = Phase 10)  
+**Estado:** Normativo (Stage 2C — Gemini Live voz de producto opt-in; CURRENT = Phase 10)  
 **Propietario:** ArchStack LLC  
 **Última revisión:** 2026-08-14
 
@@ -13,10 +13,10 @@ Definir cómo Jarvis enruta turnos entre tres cerebros sin ceder autoridad a nin
 | Capa | Rol | Stage 2A |
 |---|---|---|
 | **Deterministic** | IntentRouter + fast path / learned / desktop_plan | Producción (texto + PTT fast path) |
-| **Realtime conversation** | Protocol `RealtimeConversationBackend` | Texto: `CurrentTextSpeechBackend` (default), `FakeRealtime`, o `GeminiRealtimeConversationBackend` (opt-in); voz PTT no usa este protocol |
+| **Realtime conversation** | Protocol `RealtimeConversationBackend` | Texto: CURRENT / Fake / Gemini Live; voz producto Live: `RealtimeVoiceSession` (opt-in `gemini_live`) |
 | **Deep reasoning** | Protocol `DeepReasoningBackend` + `DelegatedTask` | Texto: `FakeDeepReasoningBackend` |
 
-Gemini Live **texto** está implementado como backend opt-in. Transporte PCM existe vía `RealtimeAudioBridge` + harness `/v1/diagnostics/live-audio` (no es voz de producto). Default sigue `CURRENT`. Integración PTT = Stage 2C.
+Gemini Live **texto** (2A) y **voz de producto** (2C, `RealtimeVoiceSession`) son opt-in. El harness `/v1/diagnostics/live-audio` (2B) sigue siendo diagnóstico, no el runtime principal. Default: `CURRENT` (PTT Phase 10).
 
 ---
 
@@ -29,18 +29,19 @@ Gemini Live **texto** está implementado como backend opt-in. Transporte PCM exi
 5. Cursor sigue siendo el proveedor de IA de pago para deep/código. Gemini Live (Stage 2A) es excepción solo como `RealtimeConversationBackend`; **nunca ejecuta tools**.  
 6. Default de producción: `ConversationBackendKind.CURRENT`.  
 7. Un solo runtime: `ConversationSession` + `ConversationStateMachine` + `MultiModelDispatcher`.  
-8. **PTT / `run_turn` no entra al dispatcher** hasta un Stage 2 explícito. Voz = Phase 10 (`AudioPipeline.push_to_talk` → `intent_handler` / `ai_ask`).
+8. **PTT / `run_turn` no entra al dispatcher.** Voz CURRENT = Phase 10. Voz Gemini = `RealtimeVoiceSession` + API `/v1/conversation/live/*`, no `push_to_talk`.
 
 ---
 
 ## 3. Dos entradas
 
 ```text
-VOZ (producto Phase 10)              TEXTO (producto Stage 1.5)
-ConversationSession.run_turn         jarvis-interactive --text
-POST /v1/conversation/turn           POST /v1/conversation/text
-  → audio.push_to_talk()               → ConversationSession.run_text_turn
-  → intent_handler | ai_ask              → MultiModelDispatcher.handle_text_turn
+VOZ CURRENT (Phase 10)               VOZ LIVE (Stage 2C, opt-in)          TEXTO (Stage 1.5/2A)
+POST /v1/conversation/turn           POST /v1/conversation/live/start     POST /v1/conversation/text
+  → run_turn / push_to_talk            → RealtimeVoiceSession               → run_text_turn
+  → Whisper → IntentRouter             → source → backend → sink            → MultiModelDispatcher
+  → SAPI                               → tools: execute_tool_intent
+                                       → barge-in local + provider interrupt
 ```
 
 ### Flujo de texto
@@ -92,23 +93,33 @@ Journal episódico: append mínimo de metadatos (route/intent/status), **sin** t
 
 | Env | Valores | Notas |
 |---|---|---|
-| `JARVIS_CONVERSATION_BACKEND` | `current` (default), `fake_realtime`, `gemini_live` | `gemini_live` honrado. Texto = 2A; PCM = harness 2B. |
+| `JARVIS_CONVERSATION_BACKEND` | `current` (default), `fake_realtime`, `gemini_live` | Texto 2A; voz Live 2C + harness 2B si `gemini_live` |
 | `JARVIS_GEMINI_LIVE_MODEL` | id Live | Default documentado en código; no clavar un id eterno |
 | `GEMINI_API_KEY` | secreto | Solo env; nunca git/SQLite/prompts |
 | `JARVIS_LIVE_AUDIO_TIMEOUT_S` | segundos | Timeout del bridge (default 30) |
 
 ---
 
-## 7. Fuera de Stage 2B
+## 7. Routing texto vs voz nativa
 
-- Meter PTT / `run_turn` en el dispatcher (Stage 2C)
-- Gemini como frontend de voz de producto (Stage 2C)
-- Captura de mic vía `AudioPipeline` hacia Live
-- Reconnect rico, session recovery, métricas persistidas (Stage 2D)
+```text
+text input:
+  can route DETERMINISTIC before provider
+
+native realtime voice:
+  provider may propose tool intent
+  Core still authorizes execution
+```
+
+`"pon el volumen al 30"` en texto sigue DETERMINISTIC. En Live audio-to-audio puede llegar como functionCall.
+
+## 8. Fuera de Stage 2C (Stage 2D+)
+
+- Reconnect rico, GoAway, session resumption, métricas persistidas
 - Deep Cursor productivo (`AiOrchestratorDeepAdapter`)
 - Fusionar `session_turns` (PTT) con `recent_turns` (texto)
+- Unificar `/conversation/turn` con Live
+- AEC / device hot-swap
 - Consolidación durable a Obsidian
 
-`"pon el volumen al 30"` sigue DETERMINISTIC.
-
-Ver ADR-0151, ADR-0152, ADR-0153, ADR-0154.
+Ver ADR-0151–0155.

@@ -33,6 +33,8 @@ Esto:
 
 ## Arranque del core
 
+`jarvis-core` y `jarvis-interactive` cargan el `.env` de la raíz del repo al arrancar (no pisan variables ya definidas en el proceso). No hace falta exportar `GEMINI_API_KEY` a mano cada vez.
+
 ```powershell
 .\scripts\dev.ps1
 # equivalente:

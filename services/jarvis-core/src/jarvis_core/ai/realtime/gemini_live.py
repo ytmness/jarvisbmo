@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import array
 import asyncio
 import base64
 import logging
@@ -11,6 +10,7 @@ from collections.abc import AsyncIterator, Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any
 
+from jarvis_audio.pcm import resample_pcm_s16le
 from jarvis_ai_contracts.realtime import (
     BoundedRealtimeContext,
     ConversationBackendKind,
@@ -24,7 +24,7 @@ from jarvis_contracts.ids import new_id
 log = logging.getLogger("jarvis")
 
 # Live model that accepts TEXT + function calling. Override with JARVIS_GEMINI_LIVE_MODEL.
-DEFAULT_GEMINI_LIVE_MODEL = "gemini-2.0-flash-live-001"
+DEFAULT_GEMINI_LIVE_MODEL = "gemini-2.5-flash-native-audio-preview-12-2025"
 GEMINI_LIVE_INPUT_RATE_HZ = 16_000
 GEMINI_LIVE_OUTPUT_RATE_HZ = 24_000
 
@@ -36,7 +36,6 @@ LIVE_FUNCTION_DECLARATIONS: list[dict[str, Any]] = [
         "parameters": {
             "type": "object",
             "properties": {},
-            "additionalProperties": False,
         },
     },
     {
@@ -49,7 +48,6 @@ LIVE_FUNCTION_DECLARATIONS: list[dict[str, Any]] = [
                 "delta": {"type": "integer", "description": "Relative change"},
                 "relative": {"type": "string", "enum": ["up", "down"]},
             },
-            "additionalProperties": False,
         },
     },
     {
@@ -58,7 +56,6 @@ LIVE_FUNCTION_DECLARATIONS: list[dict[str, Any]] = [
         "parameters": {
             "type": "object",
             "properties": {},
-            "additionalProperties": False,
         },
     },
     {
@@ -67,7 +64,33 @@ LIVE_FUNCTION_DECLARATIONS: list[dict[str, Any]] = [
         "parameters": {
             "type": "object",
             "properties": {},
-            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "app.open",
+        "description": "Open a registered desktop app. executable_id must be one of: notepad, calculator, explorer, cursor, vscode, obsidian, terminal, browser. Never invent a filesystem path.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "executable_id": {
+                    "type": "string",
+                    "description": "Registered app id, e.g. notepad",
+                },
+            },
+            "required": ["executable_id"],
+        },
+    },
+    {
+        "name": "ui.set_value",
+        "description": "Type text into a registered app control. For Notepad use executable_id notepad, control_id editor, and value as the text to type.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "executable_id": {"type": "string", "description": "Registered app id, e.g. notepad"},
+                "control_id": {"type": "string", "description": "Manifest control id, e.g. editor"},
+                "value": {"type": "string", "description": "Text to type"},
+            },
+            "required": ["executable_id", "control_id", "value"],
         },
     },
 ]
@@ -106,6 +129,7 @@ def _context_system_instruction(context: BoundedRealtimeContext) -> str:
     parts = [
         "You are Jarvis, a desktop assistant. Propose tools; never claim you executed them.",
         "Speak Spanish (es-MX) unless the user writes in another language.",
+        "To type in Notepad call ui.set_value with executable_id notepad, control_id editor, and value. Never say you cannot write on the desktop.",
         context.identity_block,
         context.soul_block,
         context.user_block,
@@ -123,19 +147,33 @@ def _context_system_instruction(context: BoundedRealtimeContext) -> str:
     return "\n\n".join(p.strip() for p in parts if p and str(p).strip())
 
 
+def _plain_attr(obj: Any, name: str) -> Any:
+    """Read a field without triggering google-genai computed properties (.text / .data)."""
+    if obj is None:
+        return None
+    cls_attr = getattr(type(obj), name, None)
+    if isinstance(cls_attr, property):
+        return None
+    return getattr(obj, name, None)
+
+
 def _extract_text(message: Any) -> str:
-    direct = getattr(message, "text", None)
-    if isinstance(direct, str) and direct.strip():
-        return direct.strip()
     payload = getattr(message, "server_content", None)
     turn = getattr(payload, "model_turn", None) if payload is not None else None
     parts = getattr(turn, "parts", None) if turn is not None else None
     chunks: list[str] = []
     for part in parts or []:
+        if getattr(part, "thought", False):
+            continue
         text = getattr(part, "text", None)
         if isinstance(text, str) and text:
             chunks.append(text)
-    return "".join(chunks).strip()
+    if chunks:
+        return "".join(chunks).strip()
+    direct = _plain_attr(message, "text")
+    if isinstance(direct, str) and direct.strip():
+        return direct.strip()
+    return ""
 
 
 def _turn_complete(message: Any) -> bool:
@@ -155,41 +193,16 @@ def _function_calls(message: Any) -> list[Any]:
     return list(calls)
 
 
-def resample_pcm_s16le(pcm: bytes, src_hz: int, dst_hz: int) -> bytes:
-    """Linear resample of mono pcm_s16le. Gemini wire format, not a capture device."""
-    if not pcm or src_hz == dst_hz or src_hz <= 0 or dst_hz <= 0:
-        return pcm
-    raw = pcm[: len(pcm) - (len(pcm) % 2)]
-    samples = array.array("h")
-    samples.frombytes(raw)
-    n_src = len(samples)
-    if n_src == 0:
-        return b""
-    n_dst = max(1, int(round(n_src * dst_hz / src_hz)))
-    out = array.array("h")
-    if n_src == 1:
-        out.extend([samples[0]] * n_dst)
-        return out.tobytes()
-    last = n_src - 1
-    scale = last / (n_dst - 1)
-    for i in range(n_dst):
-        pos = i * scale
-        i0 = int(pos)
-        i1 = min(i0 + 1, last)
-        frac = pos - i0
-        val = int(samples[i0] * (1.0 - frac) + samples[i1] * frac)
-        if val > 32767:
-            val = 32767
-        elif val < -32768:
-            val = -32768
-        out.append(val)
-    return out.tobytes()
+def _extract_input_transcription(message: Any) -> str:
+    payload = getattr(message, "server_content", None)
+    tx = getattr(payload, "input_transcription", None) if payload is not None else None
+    text = getattr(tx, "text", None) if tx is not None else None
+    if isinstance(text, str) and text.strip():
+        return text.strip()
+    return ""
 
 
 def _extract_audio(message: Any) -> bytes:
-    data = getattr(message, "data", None)
-    if isinstance(data, (bytes, bytearray)):
-        return bytes(data)
     payload = getattr(message, "server_content", None)
     turn = getattr(payload, "model_turn", None) if payload is not None else None
     for part in getattr(turn, "parts", None) or []:
@@ -204,6 +217,9 @@ def _extract_audio(message: Any) -> bytes:
                 return base64.b64decode(raw)
             except Exception:
                 return b""
+    data = _plain_attr(message, "data")
+    if isinstance(data, (bytes, bytearray)):
+        return bytes(data)
     return b""
 
 
@@ -300,11 +316,24 @@ class GeminiRealtimeConversationBackend:
         self._unavailable_reason = msg
 
     def _live_config(self, context: BoundedRealtimeContext) -> dict[str, Any]:
-        return {
+        cfg: dict[str, Any] = {
             "response_modalities": ["AUDIO"] if self.enable_audio else ["TEXT"],
             "system_instruction": _context_system_instruction(context),
             "tools": [{"function_declarations": list(LIVE_FUNCTION_DECLARATIONS)}],
+            "input_audio_transcription": {},
         }
+        if self.enable_audio:
+            cfg["speech_config"] = {
+                "voice_config": {
+                    "prebuilt_voice_config": {"voice_name": "Kore"},
+                }
+            }
+            cfg["realtime_input_config"] = {
+                "automatic_activity_detection": {
+                    "silence_duration_ms": 400,
+                }
+            }
+        return cfg
 
     async def _connect(self, context: BoundedRealtimeContext) -> Any:
         self._connect_attempts += 1
@@ -357,7 +386,14 @@ class GeminiRealtimeConversationBackend:
                 break
             except Exception as exc:
                 last_exc = exc
-                log.warning("gemini live connect failed (attempt %s): %s", self._connect_attempts, type(exc).__name__)
+                log.warning(
+                    "gemini live connect failed (attempt %s): %s",
+                    self._connect_attempts,
+                    type(exc).__name__,
+                )
+                detail = str(exc).replace(self.api_key or "", "***")[:300]
+                if detail:
+                    log.warning("gemini live connect detail: %s", detail)
         if last_exc is not None:
             await self._emit(
                 RealtimeEventType.SESSION_ERROR,
@@ -376,7 +412,6 @@ class GeminiRealtimeConversationBackend:
     async def send_audio_chunk(self, pcm: bytes, *, sample_rate_hz: int) -> None:
         live = self._live
         if live is None or self._closed:
-            await self._emit(RealtimeEventType.SESSION_ERROR, {"error": "NO_LIVE_SESSION"})
             return
         if not pcm:
             return
@@ -388,9 +423,9 @@ class GeminiRealtimeConversationBackend:
             try:
                 await live.send_realtime_input(media=blob)
             except Exception as exc:
-                await self._emit(RealtimeEventType.SESSION_ERROR, {"error": type(exc).__name__})
+                log.warning("gemini send_audio_chunk failed: %s", type(exc).__name__)
         except Exception as exc:
-            await self._emit(RealtimeEventType.SESSION_ERROR, {"error": type(exc).__name__})
+            log.warning("gemini send_audio_chunk failed: %s", type(exc).__name__)
 
     async def send_text(self, text: str) -> None:
         assert self._session_id is not None
@@ -472,25 +507,55 @@ class GeminiRealtimeConversationBackend:
         await self._queue.put(None)
 
     async def _pump_live(self) -> None:
-        live = self._live
-        if live is None:
-            return
-        try:
-            async for message in live.receive():
-                if self._closed:
-                    break
-                await self._ingest_message(message)
-        except asyncio.CancelledError:
-            return
-        except Exception as exc:
-            if not self._closed:
-                await self._emit(RealtimeEventType.SESSION_ERROR, {"error": type(exc).__name__})
+        # google-genai session.receive() ends after each model turn (turn_complete).
+        # Keep the same websocket and call receive() again — do not reconnect.
+        receive_failures = 0
+        while not self._closed:
+            live = self._live
+            if live is None:
+                ctx = self._context
+                if ctx is None:
+                    return
+                try:
+                    self._live = await self._connect(ctx)
+                    live = self._live
+                except Exception as exc:
+                    await self._emit(RealtimeEventType.SESSION_ERROR, {"error": type(exc).__name__})
+                    return
+            try:
+                async for message in live.receive():
+                    receive_failures = 0
+                    if self._closed:
+                        return
+                    try:
+                        await self._ingest_message(message)
+                    except Exception as exc:
+                        log.warning("gemini ingest skipped: %s", type(exc).__name__)
+            except asyncio.CancelledError:
+                return
+            except Exception as exc:
+                receive_failures += 1
+                log.warning(
+                    "gemini receive ended: %s (attempt %s)",
+                    type(exc).__name__,
+                    receive_failures,
+                )
+                if receive_failures >= 3:
+                    if not self._closed:
+                        await self._emit(RealtimeEventType.SESSION_ERROR, {"error": type(exc).__name__})
+                    return
+                await asyncio.sleep(0.05)
+                continue
 
     async def _ingest_message(self, message: Any) -> None:
         assert self._session_id is not None
         usage = getattr(message, "usage_metadata", None)
         if usage is not None:
             await self._emit(RealtimeEventType.USAGE, {"usage": _as_dict(usage)})
+        sc = getattr(message, "server_content", None)
+        interrupted = bool(getattr(sc, "interrupted", False)) if sc is not None else False
+        if interrupted:
+            await self._emit(RealtimeEventType.INTERRUPTED, {"reason": "provider"})
         for fc in _function_calls(message):
             call_id = str(getattr(fc, "id", None) or new_id("call"))
             name = str(getattr(fc, "name", "") or "")
@@ -515,7 +580,10 @@ class GeminiRealtimeConversationBackend:
         text = _extract_text(message)
         if text:
             await self._emit(RealtimeEventType.ASSISTANT_TEXT, {"text": text})
-        audio = _extract_audio(message)
+        user_tx = _extract_input_transcription(message)
+        if user_tx:
+            await self._emit(RealtimeEventType.USER_TRANSCRIPT, {"text": user_tx, "final": True})
+        audio = b"" if interrupted else _extract_audio(message)
         if audio:
             await self._emit(
                 RealtimeEventType.ASSISTANT_AUDIO_CHUNK,

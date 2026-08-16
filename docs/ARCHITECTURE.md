@@ -465,17 +465,18 @@ Modo: SQLite + WAL. Una escritura dominante (core). Sin servidor externo en Fase
 - Persistencia: `0012_desktop_actions.sql`; API `/v1/windows/actions/*`, `/v1/windows/ground`; CLI `ui-resolve|ui-ground|desktop-plan|desktop-capabilities`.
 - Docs: `PHASE_12_IMPLEMENTATION.md`, ADR-0124+.
 
-### 15.11 Multi-model conversation (Stage 1 / 1.5 / 2A / 2B)
+### 15.11 Multi-model conversation (Stage 1 / 1.5 / 2A / 2B / 2C)
 
 - `ModelRouter.route_task` → `TaskRoute` (DETERMINISTIC / REALTIME_CONVERSATION / DEEP_REASONING).
 - Texto producto: `jarvis-interactive --text` y `POST /v1/conversation/text` → `run_text_turn` → `MultiModelDispatcher`.
-- PTT: `run_turn` / `POST /v1/conversation/turn` → `AudioPipeline.push_to_talk` (Phase 10). **No** dispatcher hasta Stage 2C explícito.
-- PCM Live (diagnóstico): `RealtimeAudioBridge` + `/v1/diagnostics/live-audio/*` — no es voz de producto.
-- Backends: `CurrentTextSpeechBackend` (default), `FakeRealtimeConversationBackend`, `GeminiRealtimeConversationBackend` (texto + PCM wire), `FakeDeepReasoningBackend`.
-- `ToolIntentProposal` → Core `submit_tool` con `registry.risk_map` → Policy/Broker; backends sin broker/Windows/Browser. Gemini **nunca** ejecuta tools.
+- PTT CURRENT: `run_turn` / `POST /v1/conversation/turn` → `AudioPipeline.push_to_talk` (Phase 10). **No** dispatcher.
+- Voz Live (opt-in `gemini_live`): `RealtimeVoiceSession` + `POST /v1/conversation/live/*` — no es el harness 2B.
+- PCM diagnóstico: `RealtimeAudioBridge` + `/v1/diagnostics/live-audio/*`.
+- Backends: `CurrentTextSpeechBackend` (default), `FakeRealtimeConversationBackend`, `GeminiRealtimeConversationBackend`, `FakeDeepReasoningBackend`.
+- `ToolIntentProposal` → Core `execute_tool_intent` / `submit_tool` con `registry.risk_map` → Policy/Broker; backends sin broker. Gemini **nunca** ejecuta tools.
 - `PersonaProfile` + `ConversationContextBuilder`; episodic in-memory (metadatos, no transcript).
 - Config: `JARVIS_CONVERSATION_BACKEND` (`current` | `fake_realtime` | `gemini_live`); `GEMINI_API_KEY` / `JARVIS_GEMINI_LIVE_MODEL`.
-- Docs: `MULTI_MODEL_CONVERSATION_ARCHITECTURE.md`, ADR-0148–0154.
+- Docs: `MULTI_MODEL_CONVERSATION_ARCHITECTURE.md`, ADR-0148–0155.
 
 ---
 

@@ -22,6 +22,8 @@ class PcmSink(Protocol):
 
     async def stop(self) -> None: ...
 
+    async def clear(self) -> None: ...
+
 
 @dataclass
 class InMemoryPcmSink:
@@ -37,6 +39,10 @@ class InMemoryPcmSink:
 
     async def stop(self) -> None:
         self.stopped = True
+
+    async def clear(self) -> None:
+        self.chunks.clear()
+        self.stopped = False
 
     @property
     def pcm(self) -> bytes:

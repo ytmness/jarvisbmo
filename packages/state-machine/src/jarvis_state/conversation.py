@@ -44,7 +44,9 @@ CONVERSATION_ALLOWED: dict[ConversationState, frozenset[ConversationState]] = {
     ConversationState.LISTENING: frozenset(
         {
             ConversationState.TRANSCRIBING,
+            ConversationState.SPEAKING,
             ConversationState.WAITING_FOLLOWUP,
+            ConversationState.SLEEPING,
             ConversationState.DORMANT,
             ConversationState.CANCELLED,
             ConversationState.ERROR,

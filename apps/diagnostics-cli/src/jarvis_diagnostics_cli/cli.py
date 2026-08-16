@@ -280,6 +280,9 @@ def main(argv: list[str] | None = None) -> None:
     p_ctext.add_argument("text")
     p_laf = sub.add_parser("live-audio-fixture")
     p_laf.add_argument("wav")
+    sub.add_parser("conversation-live-start")
+    sub.add_parser("conversation-live-stop")
+    sub.add_parser("conversation-live-status")
     sub.add_parser("conversation-sleep")
     sub.add_parser("skills")
     p_ss = sub.add_parser("skill-show")
@@ -394,6 +397,12 @@ def main(argv: list[str] | None = None) -> None:
                     indent=2,
                 )
             )
+        elif args.cmd == "conversation-live-start":
+            print(json.dumps(client._post("/v1/conversation/live/start", timeout=60.0), indent=2))
+        elif args.cmd == "conversation-live-stop":
+            print(json.dumps(client._post("/v1/conversation/live/stop", timeout=60.0), indent=2))
+        elif args.cmd == "conversation-live-status":
+            print(json.dumps(client._get("/v1/conversation/live/status"), indent=2))
         elif args.cmd == "live-audio-fixture":
             import base64
             import wave

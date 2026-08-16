@@ -56,6 +56,10 @@ class ConversationTextBody(BaseModel):
     text: str = Field(min_length=1, max_length=8000)
 
 
+class LiveConfirmBody(BaseModel):
+    text: str = Field(min_length=1, max_length=500)
+
+
 class LiveAudioChunkBody(BaseModel):
     pcm_b64: str = Field(min_length=1, max_length=400_000)
     sample_rate_hz: int = Field(default=16_000, ge=8_000, le=48_000)
@@ -393,6 +397,9 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
     async def conversation_turn(session_id: str = Depends(require_session)) -> dict[str, Any]:
         runtime = ctx.get_session(session_id)
         assert runtime and runtime.conversation
+        live = getattr(runtime.conversation, "_live_voice_session", None)
+        if live is not None and getattr(live, "is_active", False):
+            raise HTTPException(status_code=409, detail="LIVE_SESSION_ACTIVE")
         return await runtime.conversation.run_turn(source="api")
 
     @app.post("/v1/conversation/text")
@@ -410,6 +417,8 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
         if sm is not None and sm.state == ConversationState.DORMANT:
             sm.force(ConversationState.AWAKE, reason="text_wake")
         result = await conv.run_text_turn(body.text)
+        if result.get("error_code") == "LIVE_SESSION_ACTIVE":
+            raise HTTPException(status_code=409, detail="LIVE_SESSION_ACTIVE")
         if result.get("route") == "sleep" or result.get("slept"):
             await conv.enter_dormant()
             result = {**result, "slept": True, "activity": conv.activity}
@@ -424,7 +433,11 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
     async def conversation_sleep(session_id: str = Depends(require_session)) -> dict[str, Any]:
         runtime = ctx.get_session(session_id)
         assert runtime and runtime.conversation
-        await runtime.conversation.enter_dormant()
+        live = getattr(runtime.conversation, "_live_voice_session", None)
+        if live is not None:
+            await live.stop(reason="sleep")
+        else:
+            await runtime.conversation.enter_dormant()
         if ctx.ai is not None and hasattr(ctx.ai, "clear_session_memory"):
             try:
                 ctx.ai.clear_session_memory(session_id)
@@ -435,6 +448,48 @@ def create_app(ctx: AppContext | None = None) -> FastAPI:
             "state": runtime.state_machine.state.value,
             "conversation": getattr(runtime.conversation, "activity", None),
         }
+
+    @app.post("/v1/conversation/live/start")
+    async def conversation_live_start(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.conversation
+        mm = getattr(runtime.conversation, "_multi_model", None) or {}
+        if str(mm.get("backend_kind") or "") != "gemini_live":
+            raise HTTPException(status_code=409, detail="live voice requires gemini_live backend")
+        try:
+            return await ctx.start_live_voice(session_id)
+        except RuntimeError as exc:
+            detail = str(exc)
+            if "microphone" in detail.lower():
+                raise HTTPException(status_code=409, detail="MICROPHONE_UNAVAILABLE") from exc
+            if "speaker" in detail.lower():
+                raise HTTPException(status_code=409, detail="SPEAKER_UNAVAILABLE") from exc
+            raise HTTPException(status_code=409, detail=detail) from exc
+
+    @app.post("/v1/conversation/live/stop")
+    async def conversation_live_stop(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        return await ctx.stop_live_voice(session_id)
+
+    @app.get("/v1/conversation/live/status")
+    async def conversation_live_status(session_id: str = Depends(require_session)) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.conversation
+        live = getattr(runtime.conversation, "_live_voice_session", None)
+        if live is None:
+            return {"status": "idle"}
+        return live.status()
+
+    @app.post("/v1/conversation/live/confirm")
+    async def conversation_live_confirm(
+        body: LiveConfirmBody,
+        session_id: str = Depends(require_session),
+    ) -> dict[str, Any]:
+        runtime = ctx.get_session(session_id)
+        assert runtime and runtime.conversation
+        live = getattr(runtime.conversation, "_live_voice_session", None)
+        if live is None:
+            raise HTTPException(status_code=409, detail="live session not started")
+        return await live.provide_confirmation(body.text)
 
     def _live_audio_backend(runtime: Any) -> Any:
         mm = getattr(runtime.conversation, "_multi_model", None) or {}

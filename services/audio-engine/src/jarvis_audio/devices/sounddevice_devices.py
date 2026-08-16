@@ -57,10 +57,27 @@ class SoundDeviceEnumerator:
             for d in devices:
                 if d.signature == signature:
                     return d
-        # default input
+        default_in = _sounddevice_default_index(input_device=True)
+        if default_in is not None:
+            for d in devices:
+                if d.index_hint == default_in and d.max_input_channels > 0:
+                    return d
         for d in devices:
             if d.max_input_channels > 0:
                 return d
+        return None
+
+
+def _sounddevice_default_index(*, input_device: bool) -> int | None:
+    try:
+        import sounddevice as sd
+
+        pair = sd.default.device
+        idx = pair[0] if input_device else pair[1]
+        if idx is None or int(idx) < 0:
+            return None
+        return int(idx)
+    except Exception:
         return None
 
 

@@ -112,6 +112,9 @@ class AppContext:
     @classmethod
     def create(cls, root: Path | None = None, config: JarvisRuntimeConfig | None = None) -> AppContext:
         root = root or Path(__file__).resolve().parents[4]
+        from jarvis_contracts.dotenv import load_local_dotenv
+
+        load_local_dotenv(root=root)
         if config is None:
             # Default test when pytest is running
             if os.environ.get("PYTEST_CURRENT_TEST"):
@@ -1084,14 +1087,12 @@ class AppContext:
                 return await _run_learned_skill(skill)
 
             if routed.route == "desktop_plan":
-                from jarvis_contracts.enums import RiskLevel
                 from jarvis_windows_contracts.errors import WindowsErrorCode
 
                 plan = None
                 if self.desktop_planner is not None and routed.plan_id:
                     plan = self.desktop_planner.get(routed.plan_id)
                 if plan is None and routed.desktop_plan:
-                    # Plan dict without live object (shouldn't happen, but safe)
                     return {
                         "status": "failed",
                         "route": "desktop_plan",
@@ -1106,66 +1107,16 @@ class AppContext:
                         "reason_code": WindowsErrorCode.DESKTOP_PLAN_TOO_COMPLEX.value,
                         "plan": plan.to_dict(),
                     }
-
-                risk_map = getattr(self.registry, "risk_map", lambda: {})()
-
-                async def _submit(sid: str, **kwargs):
-                    return await self.submit_tool(sid, **kwargs)
-
-                async def _resolve_window_id(
-                    app_id: str | None, *, open_if_missing: bool = True
-                ) -> str | None:
-                    if not app_id or self.windows is None:
-                        return None
-                    # Prefer ApplicationFrameWindow (UWP Calculator) over CoreWindow.
-                    listed = await self.windows.list_windows({"name_contains": None})
-                    candidates = [
-                        w for w in (listed.get("windows") or []) if w.get("executable_id") == app_id
-                    ]
-                    candidates.sort(
-                        key=lambda w: (
-                            0 if (w.get("class_name") or "") == "ApplicationFrameWindow" else 1,
-                            0 if w.get("foreground") else 1,
-                        )
-                    )
-                    if candidates:
-                        return candidates[0].get("window_id")
-                    if not open_if_missing:
-                        return None
-                    from jarvis_contracts.enums import RiskLevel as RL
-
-                    opened = await self.submit_tool(
-                        session_id,
-                        tool_id="app.open",
-                        arguments={"executable_id": app_id},
-                        expected_risk=risk_map.get("app.open") or RL.L1,
-                    )
-                    payload = getattr(opened, "result", None) or {}
-                    if isinstance(payload, dict) and payload.get("window_id"):
-                        if self.desktop_refs is not None:
-                            self.desktop_refs.remember_window(payload["window_id"], app_id)
-                        return payload["window_id"]
-                    return None
-
-                assert plan is not None
-                outcome = await self.desktop_planner.execute(
-                    plan,
-                    session_id=session_id,
-                    submit_tool=_submit,
-                    resolve_window_id=_resolve_window_id,
-                    risk_map=risk_map,
-                )
+                if plan is None:
+                    return {
+                        "status": "failed",
+                        "route": "desktop_plan",
+                        "speak_text": "No pude recuperar el plan.",
+                        "reason_code": "desktop_plan_missing",
+                    }
+                outcome = await self.execute_desktop_plan(session_id, plan)
                 last_routing["tool_result_status"] = outcome.get("status")
                 last_routing["plan_id"] = plan.plan_id
-                if (
-                    self.desktop_refs is not None
-                    and outcome.get("status") == "completed"
-                    and outcome.get("result_value")
-                ):
-                    self.desktop_refs.remember_calc_result(
-                        str(outcome["result_value"]),
-                        expression=outcome.get("expression"),
-                    )
                 return outcome
 
             # Local spoken replies without a tool (e.g. greetings)
@@ -1621,6 +1572,131 @@ class AppContext:
         )
         self.sessions[session_id] = runtime
         return runtime
+
+    def _live_io(self, runtime: SessionRuntime) -> tuple[Any, Any]:
+        from jarvis_audio.fakes import FakeRealtimePcmPlaybackSink, FakeRealtimePcmSource
+        from jarvis_audio.realtime_io import CaptureRealtimePcmSource, SoundDevicePcmPlaybackSink, resolve_output_device
+
+        force_fake = os.environ.get("JARVIS_AUDIO_MODE", "").lower() == "fake" or bool(
+            os.environ.get("PYTEST_CURRENT_TEST")
+        )
+        services = self.audio_services or {}
+        if force_fake or services.get("mode") == "fake":
+            return FakeRealtimePcmSource(hold_open=True), FakeRealtimePcmPlaybackSink()
+        capture = services.get("capture")
+        devices = services.get("devices")
+        if capture is None:
+            raise RuntimeError("microphone unavailable")
+        source = CaptureRealtimePcmSource(capture=capture, devices=devices)
+        out = resolve_output_device(devices) if devices is not None else None
+        if out is None:
+            raise RuntimeError("speaker unavailable")
+        sink = SoundDevicePcmPlaybackSink(device=out)
+        return source, sink
+
+    async def execute_desktop_plan(self, session_id: str, plan: Any) -> dict[str, Any]:
+        from jarvis_contracts.enums import RiskLevel as RL
+
+        risk_map = getattr(self.registry, "risk_map", lambda: {})()
+
+        async def _submit(sid: str, **kwargs: Any) -> Any:
+            return await self.submit_tool(sid, **kwargs)
+
+        async def _resolve_window_id(app_id: str | None, *, open_if_missing: bool = True) -> str | None:
+            if not app_id or self.windows is None:
+                return None
+            listed = await self.windows.list_windows({"name_contains": None})
+            candidates = [
+                w for w in (listed.get("windows") or []) if w.get("executable_id") == app_id
+            ]
+            candidates.sort(
+                key=lambda w: (
+                    0 if (w.get("class_name") or "") == "ApplicationFrameWindow" else 1,
+                    0 if w.get("foreground") else 1,
+                )
+            )
+            if candidates:
+                return candidates[0].get("window_id")
+            if not open_if_missing:
+                return None
+            opened = await self.submit_tool(
+                session_id,
+                tool_id="app.open",
+                arguments={"executable_id": app_id},
+                expected_risk=risk_map.get("app.open") or RL.L1,
+            )
+            payload = getattr(opened, "result", None) or {}
+            if isinstance(payload, dict) and payload.get("window_id"):
+                if self.desktop_refs is not None:
+                    self.desktop_refs.remember_window(payload["window_id"], app_id)
+                return payload["window_id"]
+            return None
+
+        assert self.desktop_planner is not None
+        outcome = await self.desktop_planner.execute(
+            plan,
+            session_id=session_id,
+            submit_tool=_submit,
+            resolve_window_id=_resolve_window_id,
+            risk_map=risk_map,
+        )
+        if (
+            self.desktop_refs is not None
+            and outcome.get("status") == "completed"
+            and outcome.get("result_value")
+        ):
+            self.desktop_refs.remember_calc_result(
+                str(outcome["result_value"]),
+                expression=outcome.get("expression"),
+            )
+        return outcome
+
+    async def run_desktop_utterance(self, session_id: str, text: str) -> dict[str, Any] | None:
+        if self.desktop_planner is None:
+            return None
+        plan = self.desktop_planner.try_plan(text)
+        if plan is None:
+            return None
+        return await self.execute_desktop_plan(session_id, plan)
+
+    async def start_live_voice(self, session_id: str) -> dict[str, Any]:
+        from jarvis_contracts.config import ConversationBackendKind
+        from jarvis_core.ai.realtime.voice_session import start_live_voice_session
+
+        runtime = self.sessions[session_id]
+        conv = runtime.conversation
+        assert conv is not None
+        backend_kind = str((getattr(conv, "_multi_model", None) or {}).get("backend_kind") or "")
+        if backend_kind != ConversationBackendKind.GEMINI_LIVE.value:
+            raise RuntimeError("live voice requires gemini_live backend")
+        existing = getattr(conv, "_live_voice_session", None)
+        if existing is not None and getattr(existing, "is_active", False):
+            return existing.status()
+        harness = getattr(conv, "_live_audio_harness", None)
+        if harness is not None:
+            raise RuntimeError("LIVE_DIAGNOSTIC_HARNESS_ACTIVE")
+        source, sink = self._live_io(runtime)
+        speech = getattr(runtime.audio, "speech", None)
+
+        async def _desktop_utterance(text: str) -> dict[str, Any] | None:
+            return await self.run_desktop_utterance(session_id, text)
+
+        session = await start_live_voice_session(
+            runtime=runtime,
+            source=source,
+            sink=sink,
+            speech=speech,
+            desktop_utterance=_desktop_utterance,
+        )
+        return session.status()
+
+    async def stop_live_voice(self, session_id: str) -> dict[str, Any]:
+        runtime = self.sessions[session_id]
+        conv = runtime.conversation
+        session = getattr(conv, "_live_voice_session", None) if conv is not None else None
+        if session is None:
+            return {"status": "idle"}
+        return await session.stop(reason="api_stop")
 
     def get_session(self, session_id: str) -> SessionRuntime | None:
         return self.sessions.get(session_id)

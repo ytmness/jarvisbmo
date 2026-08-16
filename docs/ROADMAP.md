@@ -474,6 +474,36 @@ Tests 2B mock verdes; `run_turn` / `conversation/turn` intactos; Graphify sin pa
 
 ---
 
+## 8i. Stage 2C — Gemini Live Voice Conversation Runtime
+
+**Estado:** **Implemented** (código + tests automáticos) — 2026-08-14. E2E hardware/Gemini real pendiente (opt-in).  
+**Orden:** tras Stage 2B. **No** elimina Phase 10. **No** es Stage 2D.
+
+### Objetivo
+
+Runtime de voz de producto cuando `JARVIS_CONVERSATION_BACKEND=gemini_live`: captura → bridge/backend → Gemini → playback streaming; tools vía Core. CURRENT sigue Phase 10.
+
+### Entregables
+
+| Entregable | Ubicación |
+|---|---|
+| Source/sink | `jarvis_audio/realtime_io.py`, `jarvis_audio/pcm.py` |
+| Orquestador | `jarvis_core/ai/realtime/voice_session.py` |
+| API producto | `POST/GET /v1/conversation/live/{start,stop,status,confirm}` |
+| CLI | `jarvis-interactive --live`; `jarvis-diag conversation-live-*` |
+| Tests | `test_multi_model_stage2c1_*.py`, `*_2c2_*`, `*_2c3_*` |
+| ADR | ADR-0155 |
+
+### Siguientes (no en 2C)
+
+- **2D** reconnect, GoAway, session resumption, métricas, AEC, device hot-swap
+
+### Condición de salida
+
+Tests 2C mock verdes; Gemini backend sin Broker; `/turn` Phase 10; harness 2B intacto; Graphify sin path GeminiRealtime → ToolBroker.
+
+---
+
 ## 9. Dependencias cruzadas
 
 ```mermaid

@@ -60,6 +60,9 @@ class ScriptedLiveSession:
             if item is None:
                 break
             yield item
+            sc = getattr(item, "server_content", None)
+            if sc is not None and getattr(sc, "turn_complete", False):
+                break
 
     async def close(self):
         self.closed = True
@@ -300,7 +303,14 @@ def test_build_realtime_backend_uses_gemini_with_factory():
     assert isinstance(backend, GeminiRealtimeConversationBackend)
     assert backend.model == DEFAULT_GEMINI_LIVE_MODEL
     names = {d["name"] for d in LIVE_FUNCTION_DECLARATIONS}
-    assert names == {"audio.volume.get", "audio.volume.set", "window.list", "window.active"}
+    assert names == {
+        "audio.volume.get",
+        "audio.volume.set",
+        "window.list",
+        "window.active",
+        "app.open",
+        "ui.set_value",
+    }
     blob = str(LIVE_FUNCTION_DECLARATIONS).lower()
     assert "l0" not in blob and "l1" not in blob and "risk" not in blob
 

@@ -20,10 +20,10 @@ Jarvis es un asistente de escritorio para Windows 11 de ArchStack LLC. El núcle
 ## Reglas duras
 
 - No inventes herramientas fuera de `docs/TOOL_CATALOG.md` sin actualizar primero ese documento y `docs/PERMISSIONS.md`.
-- No conectes OpenAI, Anthropic u otra API de IA de pago. Cursor es el proveedor de deep/código. Gemini Live es excepción solo como `RealtimeConversationBackend` (Stage 2A texto; Stage 2B PCM vía harness de diagnóstico). Nunca recibe ToolBroker/Windows/Browser y nunca ejecuta tools.
+- No conectes OpenAI, Anthropic u otra API de IA de pago. Cursor es el proveedor de deep/código. Gemini Live es excepción solo como `RealtimeConversationBackend` (Stage 2A texto; Stage 2B harness PCM; Stage 2C `RealtimeVoiceSession` si `gemini_live`). Nunca recibe ToolBroker/Windows/Browser y nunca ejecuta tools.
 - Voz, STT, TTS, Graphify, Obsidian (archivos), SQLite, automatización Windows y observabilidad deben ser locales o gratuitos.
 - Backends realtime/deep nunca reciben ToolBroker, Windows, Browser ni FS mutable; solo proponen `ToolIntentProposal`.
-- No meter PTT / `ConversationSession.run_turn` en `MultiModelDispatcher` ni cablear `AudioPipeline` a Gemini Live hasta un Stage 2C explícito. Texto usa `run_text_turn`; voz de producto sigue Phase 10. PCM Live usa `/v1/diagnostics/live-audio`.
+- No meter PTT / `ConversationSession.run_turn` en `MultiModelDispatcher`. Texto usa `run_text_turn`. Voz CURRENT = Phase 10. Voz Gemini Live = `POST /v1/conversation/live/*` + `RealtimeVoiceSession` (no cablear `AudioPipeline.push_to_talk` a Gemini). El harness `/v1/diagnostics/live-audio` sigue siendo diagnóstico.
 - No ejecutes shell libre generado por un modelo. Solo tareas registradas.
 - No almacenes audio completo, secretos ni capturas de pantalla de forma permanente por defecto.
 - No expongas la API fuera de `127.0.0.1` / named pipes.

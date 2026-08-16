@@ -150,6 +150,17 @@ class MultiModelDispatcher:
             active_tasks=self._active_tasks(),
         )
         backend = self.realtime_backend
+        if getattr(getattr(self.session, "_live_voice_session", None), "is_active", False):
+            return {
+                "status": "error",
+                "error_code": "LIVE_SESSION_ACTIVE",
+                "speak_text": "Hay una sesión de voz Live activa.",
+                "route": "realtime",
+                "intent": getattr(decision.intent, "value", str(decision.intent)),
+                "task_route": task_route.model_dump(mode="json"),
+                "reason_code": decision.reason_code,
+                "backend_kind": getattr(backend, "kind", "unknown"),
+            }
         await backend.start_session(session_id=session_id, context=ctx)
         await backend.send_text(text)
         speak = ""
@@ -195,6 +206,9 @@ class MultiModelDispatcher:
                 risk = RiskLevel.L1
         return risk
 
+    async def execute_tool_intent(self, proposal: ToolIntentProposal) -> dict[str, Any]:
+        return await self._execute_tool_intent(proposal)
+
     async def _execute_tool_intent(self, proposal: ToolIntentProposal) -> dict[str, Any]:
         if self.submit_tool is None:
             return {
@@ -217,6 +231,10 @@ class MultiModelDispatcher:
                 "proposal_id": proposal.proposal_id,
                 "tool_id": proposal.tool_id,
                 "call_id": proposal.call_id,
+                "confirmation_id": getattr(receipt, "confirmation_id", None),
+                "challenge": getattr(receipt, "challenge", None),
+                "action_id": getattr(receipt, "action_id", None),
+                "error_code": getattr(receipt, "error_code", None),
             }
         except Exception as exc:
             return {

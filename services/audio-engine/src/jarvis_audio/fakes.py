@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import asyncio
 import time
+from collections.abc import AsyncIterator
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import numpy as np
@@ -231,3 +233,94 @@ class FakeModelManager:
 
     def is_ready(self, name: str) -> bool:
         return name in self.ready
+
+
+@dataclass
+class FakeRealtimePcmSource:
+    """Scriptable PCM source — no hardware, no Gemini."""
+
+    pending: list[tuple[bytes, int]] = field(default_factory=list)
+    sample_rate_hz: int = 16_000
+    hold_open: bool = True
+    started: bool = False
+    stopped: bool = False
+    released: bool = False
+    sent: list[tuple[bytes, int]] = field(default_factory=list)
+    _queue: asyncio.Queue[tuple[bytes, int] | None] = field(default_factory=asyncio.Queue)
+
+    async def start(self) -> None:
+        self.started = True
+        self.stopped = False
+        self.released = False
+        for item in self.pending:
+            await self._queue.put(item)
+        if not self.hold_open:
+            await self._queue.put(None)
+
+    def push(self, pcm: bytes, sample_rate_hz: int | None = None) -> None:
+        self._queue.put_nowait((pcm, int(sample_rate_hz or self.sample_rate_hz)))
+
+    def chunks(self) -> AsyncIterator[tuple[bytes, int]]:
+        return self._iter()
+
+    async def _iter(self) -> AsyncIterator[tuple[bytes, int]]:
+        while True:
+            item = await self._queue.get()
+            if item is None:
+                break
+            self.sent.append(item)
+            yield item
+
+    async def stop(self) -> None:
+        if self.stopped:
+            return
+        self.stopped = True
+        try:
+            self._queue.put_nowait(None)
+        except asyncio.QueueFull:
+            pass
+
+    async def release(self) -> None:
+        await self.stop()
+        self.released = True
+
+
+@dataclass
+class FakeRealtimePcmPlaybackSink:
+    """Records assistant PCM in RAM. Accepts writes after clear/stop until release."""
+
+    chunks: list[tuple[bytes, int]] = field(default_factory=list)
+    write_times: list[float] = field(default_factory=list)
+    first_write_monotonic: float | None = None
+    playing: bool = False
+    stopped: bool = False
+    released: bool = False
+    cleared_count: int = 0
+
+    async def write(self, pcm: bytes, *, sample_rate_hz: int) -> None:
+        if self.released or not pcm:
+            return
+        self.stopped = False
+        now = time.monotonic()
+        if self.first_write_monotonic is None:
+            self.first_write_monotonic = now
+        self.write_times.append(now)
+        self.chunks.append((bytes(pcm), int(sample_rate_hz)))
+        self.playing = True
+
+    async def clear(self) -> None:
+        self.chunks.clear()
+        self.playing = False
+        self.cleared_count += 1
+
+    async def stop(self) -> None:
+        self.stopped = True
+        self.playing = False
+
+    async def release(self) -> None:
+        await self.stop()
+        self.released = True
+
+    @property
+    def pcm(self) -> bytes:
+        return b"".join(chunk for chunk, _rate in self.chunks)

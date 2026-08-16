@@ -60,6 +60,9 @@ class ScriptedLiveSession:
             if item is None:
                 break
             yield item
+            sc = getattr(item, "server_content", None)
+            if sc is not None and getattr(sc, "turn_complete", False):
+                break
 
     async def close(self):
         self.closed = True

@@ -798,3 +798,43 @@
 - Phase 10 / `run_turn` intactos hasta Stage 2C explícito
 
 **Estado:** Aceptado 2026-08-14.
+
+## ADR-0155 — Stage 2C: Gemini Live Voice Conversation Runtime
+
+**Contexto:** Stage 2B dejó transporte PCM y un harness de diagnóstico. La voz de producto seguía siendo Phase 10 (PTT → Whisper → SAPI). Hacía falta una sesión realtime persistente sin ceder autoridad a Gemini ni destruir CURRENT.
+
+**Decisión:**
+
+- Producto Live es `RealtimeVoiceSession` (Core). `GeminiRealtimeConversationBackend` sigue siendo adapter; nunca recibe ToolBroker.
+- Devices: `RealtimePcmSource` / `RealtimePcmPlaybackSink` en audio-engine (`sounddevice`). Una frontera de resample: `jarvis_audio.pcm.resample_pcm_s16le` (entrada → 16 kHz en `send_audio_chunk`; playback abre 24 kHz).
+- Activación explícita, no always-listening: `POST /v1/conversation/live/start|stop|status` y `jarvis-interactive --live`. Requiere `JARVIS_CONVERSATION_BACKEND=gemini_live` (409 si no). `/v1/conversation/turn` permanece Phase 10.
+- Sesión Gemini única por activación; follow-ups no reconectan. Texto 2A sigue start/close por turno; si Live está activa → `LIVE_SESSION_ACTIVE`.
+- Harness `/v1/diagnostics/live-audio/*` no es la API de producto.
+- **VAD owner:** Gemini Live automatic VAD (turn-taking). Core no envía `activity_start/end`. **Fallback:** idle timeout + `live/stop` / sleep. **Barge-in:** energy gate local (umbral Phase 10) solo para `sink.clear/stop` + `backend.interrupt()`; RTT del server VAD no cumple stop inmediato. `server_content.interrupted` → evento `INTERRUPTED`. PCM de asistente en vuelo se descarta (`dropping_stale`).
+- Tools: `TOOL_INTENT_PROPOSED` → `MultiModelDispatcher.execute_tool_intent` → Policy/Broker → `send_tool_result`. Allowlist Live sigue L0/L1. L2: no execute; challenge SAPI local; `VoiceConfirmationMatcher` / `POST .../live/confirm`; Gemini no confirma. L3/L4 deny.
+- Routing: texto puede ser DETERMINISTIC antes del provider; voz nativa puede proponer functionCall; Core autoriza.
+- Privacy: no persistir PCM ni transcript completo por defecto. Status solo metadatos (bytes, TTFB, interrupts, tools, error_code).
+- CURRENT + Phase 10 + Whisper + SAPI + harness 2B intactos.
+
+**Limitaciones (Stage 2D):** reconnect/GoAway/session resumption, AEC/tuning acústico, hot-swap de devices, métricas/coste persistidos, unificar `/turn` con Live, fast-path DETERMINISTIC sobre audio nativo.
+
+**Manual E2E:** runbook abajo; no se declara COMPLETE de producto hasta validación con hardware + `GEMINI_API_KEY`.
+
+### Runbook E2E (opt-in)
+
+```text
+JARVIS_CONVERSATION_BACKEND=gemini_live
+GEMINI_API_KEY=...
+# Headset recomendado (eco speakers→mic sin AEC).
+POST /v1/conversation/live/start
+# "Hola Jarvis, ¿me escuchas?" → audio en bocinas
+# Follow-up sin reconectar: "¿Y cómo me llamo?"
+# "pon el volumen al 30" → functionCall → Core → Policy → Broker
+# Interrumpir mientras habla: "No, espera..." → stop playback + interrupt
+POST /v1/conversation/live/stop  (o "puedes dormir" / sleep API)
+```
+
+Markers: `hardware` (devices), `gemini_real` (API Google). Suite default los deselecciona.
+
+**Estado:** Aceptado 2026-08-14 (implementado en código; E2E hardware pendiente).
+

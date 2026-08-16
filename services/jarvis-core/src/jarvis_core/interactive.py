@@ -101,8 +101,10 @@ async def _run(
     auto_wake: bool,
     text_turns: list[str] | None,
     diagnostic_logs: bool,
+    live: bool = False,
 ) -> int:
-    from jarvis_contracts.config import Environment, JarvisRuntimeConfig
+    from jarvis_contracts.config import ConversationBackendKind, load_runtime_config
+    from jarvis_contracts.dotenv import load_local_dotenv
     from jarvis_core.app import AppContext
     from jarvis_core.diagnostics.capability_registry import build_capability_registry
     from jarvis_core.diagnostics.runtime_mode import resolve_startup_mode
@@ -110,11 +112,18 @@ async def _run(
     if diagnostic_logs:
         os.environ.setdefault("JARVIS_VOICE_DEBUG", "1")
     else:
-        # Keep transcripts for the human-readable line without dumping JSON.
         os.environ.setdefault("JARVIS_VOICE_DEBUG", "1")
 
     root = Path(__file__).resolve().parents[4]
-    ctx = AppContext.create(root=root, config=JarvisRuntimeConfig(environment=Environment.DEVELOPMENT))
+    load_local_dotenv(root=root)
+    if not os.environ.get("PYTEST_CURRENT_TEST"):
+        os.environ.setdefault("JARVIS_GRAPH_MODE", "graphify")
+        os.environ.setdefault("JARVIS_CURSOR_MODE", "real")
+    config = load_runtime_config()
+    if live and config.conversation_backend != ConversationBackendKind.GEMINI_LIVE:
+        print("ERROR: --live requiere JARVIS_CONVERSATION_BACKEND=gemini_live (p.ej. en .env)")
+        return 2
+    ctx = AppContext.create(root=root, config=config)
     caps = build_capability_registry(ctx)
     startup = resolve_startup_mode(ctx)
     status = {
@@ -132,6 +141,10 @@ async def _run(
         "warning": caps.warning_code(),
     }
     _print_banner(status)
+    if str(ctx.effective_modes.get("cursor") or "") == "simulated" and not (
+        os.environ.get("CURSOR_API_KEY") or ""
+    ).strip():
+        print("Cursor sigue simulated: falta CURSOR_API_KEY en .env (no lo pongas en git).", flush=True)
 
     issues = _validate_runtime(ctx, caps)
     if issues:
@@ -145,6 +158,55 @@ async def _run(
     assert conv is not None
     print(f"Sesión {runtime.session_id} · DORMANT")
     print()
+
+    if live:
+        from jarvis_contracts.config import ConversationBackendKind as _CBK
+
+        kind = getattr(ctx.config, "conversation_backend", _CBK.CURRENT)
+        kind_val = getattr(kind, "value", str(kind))
+        if kind_val != _CBK.GEMINI_LIVE.value:
+            print("ERROR: --live requiere JARVIS_CONVERSATION_BACKEND=gemini_live (p.ej. en .env)")
+            return 2
+        try:
+            status = await ctx.start_live_voice(runtime.session_id)
+        except Exception as exc:
+            print(f"ERROR al iniciar Live: {exc}")
+            return 2
+        print(json.dumps({"live": status}, ensure_ascii=False, default=str), flush=True)
+        print("Sesión Live activa. Permanece abierta hasta que la detengas aquí.", flush=True)
+        last_beat = 0.0
+        last_sig = None
+        try:
+            while True:
+                live_sess = getattr(conv, "_live_voice_session", None)
+                if live_sess is not None and getattr(live_sess, "is_active", False):
+                    now = asyncio.get_running_loop().time()
+                    st = live_sess.status()
+                    sig = (st.get("last_event"), st.get("bytes_out"), st.get("tool_count"), st.get("error_code"), st.get("phase"))
+                    if sig != last_sig or now - last_beat >= 60.0:
+                        last_beat = now
+                        last_sig = sig
+                        print(json.dumps({"live": st}, ensure_ascii=False, default=str), flush=True)
+                    await asyncio.sleep(0.25)
+                    continue
+                await asyncio.sleep(1.0)
+                live_sess = getattr(conv, "_live_voice_session", None)
+                if live_sess is not None and getattr(live_sess, "is_active", False):
+                    continue
+                print("Live se detuvo; reconectando…", flush=True)
+                try:
+                    status = await ctx.start_live_voice(runtime.session_id)
+                    print(json.dumps({"live": status}, ensure_ascii=False, default=str), flush=True)
+                except Exception as exc:
+                    print(f"ERROR al reconectar Live: {exc}", flush=True)
+                    await asyncio.sleep(2.0)
+        except (KeyboardInterrupt, asyncio.CancelledError):
+            print("\nInterrumpido.")
+        finally:
+            await ctx.stop_live_voice(runtime.session_id)
+            conv.stop()
+            print("Cerrado.")
+        return 0
 
     # Hands-free default: wake immediately (no Enter) unless --no-auto-wake.
     if text_turns:
@@ -267,8 +329,21 @@ def main(argv: list[str] | None = None) -> None:
         action="store_true",
         help="Print routing/latency diagnostics after each turn (also sets JARVIS_VOICE_DEBUG=1).",
     )
+    parser.add_argument(
+        "--live",
+        action="store_true",
+        help="Start product Gemini Live voice session (requires JARVIS_CONVERSATION_BACKEND=gemini_live).",
+    )
     args = parser.parse_args(argv)
-    # Never surprise a real-feel session with silent fakes.
+    from jarvis_contracts.config import ConversationBackendKind, load_runtime_config
+    from jarvis_contracts.dotenv import load_local_dotenv
+
+    root = Path(__file__).resolve().parents[4]
+    load_local_dotenv(root=root)
+    live = bool(args.live)
+    if not live and not args.text:
+        if load_runtime_config().conversation_backend == ConversationBackendKind.GEMINI_LIVE:
+            live = True
     if os.environ.get("JARVIS_BROWSER_MODE") == "fake" or os.environ.get("JARVIS_GRAPH_MODE") == "fake":
         print("Note: fake plane env vars detected — will show INTERACTIVE_RUNTIME_HAS_FAKE_BACKENDS if applicable.")
     auto_wake = bool(args.auto_wake) and not bool(args.no_auto_wake)
@@ -279,6 +354,7 @@ def main(argv: list[str] | None = None) -> None:
                 auto_wake=auto_wake,
                 text_turns=args.text or None,
                 diagnostic_logs=args.diagnostic_logs,
+                live=live,
             )
         )
     except KeyboardInterrupt:
